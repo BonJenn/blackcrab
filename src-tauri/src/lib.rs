@@ -5191,6 +5191,15 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .menu(blackcrab_menu)
         .on_menu_event(|app, event| {
+            #[cfg(target_os = "macos")]
+            if event.id() == "blackcrab-live" {
+                extern "C" {
+                    fn blackcrab_show_live();
+                }
+                // The linked Swift entry dispatches panel ownership to AppKit's main thread.
+                unsafe { blackcrab_show_live() };
+                return;
+            }
             if event.id() == OPEN_SETTINGS_EVENT {
                 managed_launcher::show(app, OPEN_SETTINGS_EVENT);
             } else if event.id() == "blackcrab-open-workspace" {
@@ -5225,6 +5234,14 @@ pub fn run() {
             managed_bridge::managed_native_open_external
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                extern "C" {
+                    fn blackcrab_install_live_menu();
+                }
+                // Registers the native status item without starting capture or networking.
+                unsafe { blackcrab_install_live_menu() };
+            }
             managed_updates::init(app.handle());
             let app_data = app.path().app_data_dir()?;
             let native_entry = managed_native_entry::ManagedNativeEntry::from_bundled_paths(
@@ -5264,12 +5281,13 @@ fn blackcrab_menu(app_handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             true,
             Some("CmdOrCtrl+,"),
         )?;
+        let live = MenuItem::with_id(app_handle, "blackcrab-live", "Blackcrab Live…", true, Some("CmdOrCtrl+Shift+L"))?;
         let open = MenuItem::with_id(app_handle, "blackcrab-open-workspace", "Open Blackcrab", true, None::<&str>)?;
         let separator = PredefinedMenuItem::separator(app_handle)?;
         let items = menu.items()?;
 
         if let Some(app_menu) = items.first().and_then(|item| item.as_submenu()) {
-            app_menu.insert_items(&[&open, &settings, &separator], 2)?;
+            app_menu.insert_items(&[&open, &live, &settings, &separator], 2)?;
         }
     }
 

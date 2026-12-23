@@ -656,12 +656,12 @@
       "replacements": [
         {
           "before": "import { Platform, View } from \"react-native\";",
-          "after": "import { Alert, Keyboard, Platform, View } from \"react-native\";\nimport { managedRootLifecycle } from \"../../../../../owned-root-lifecycle.mjs\";",
+          "after": "import { Alert, Keyboard, Platform, View } from \"react-native\";\nimport { requireOptionalNativeModule } from \"expo-modules-core\";\nimport { managedRootLifecycle } from \"../../../../../owned-root-lifecycle.mjs\";",
           "count": 1
         },
         {
           "before": "{ title: \"Connections\", rows: props.connections }",
-          "after": "{ title: \"Connections\", rows: [...props.connections, { id: \"previousHosts\", icon: \"server.rack\" as const, label: \"Previously paired hosts\", onPress: () => {\n      if (managedRootLifecycle.requestLegacy()) Keyboard.dismiss();\n      else Alert.alert(\"Voice input is active\", \"Finish or cancel voice input before opening previously paired hosts.\");\n    } }] }",
+          "after": "{ title: \"Connections\", rows: [...props.connections, ...(Platform.OS === \"ios\" ? [{ id: \"blackcrabLive\", icon: \"desktopcomputer\" as const, label: \"Blackcrab Live\", onPress: async () => {\n      Keyboard.dismiss();\n      const live = requireOptionalNativeModule<{ open(): Promise<boolean> }>(\"BlackcrabLive\");\n      if (!await live?.open().catch(() => false)) Alert.alert(\"Live unavailable\", \"Close any open dialog and check that you have the latest native app.\");\n    } }] : []), { id: \"previousHosts\", icon: \"server.rack\" as const, label: \"Previously paired hosts\", onPress: () => {\n      if (managedRootLifecycle.requestLegacy()) Keyboard.dismiss();\n      else Alert.alert(\"Voice input is active\", \"Finish or cancel voice input before opening previously paired hosts.\");\n    } }] }",
           "count": 1
         },
         {
@@ -695,7 +695,7 @@
           "count": 1
         }
       ],
-      "afterSha256": "83efd0302857aaf27679ddabb416104ad4d685641c2a90270e40e0282a6d443c"
+      "afterSha256": "753c0809b6811d27c489b7ff9e5cc0f0a8368e66a759ad3f3e26b2d418c7f78e"
     },
     {
       "path": "src/features/settings/SettingsAuthRouteScreen.tsx",

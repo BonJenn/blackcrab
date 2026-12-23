@@ -1,5 +1,38 @@
 # Blackcrab parity and release handoff
 
+## Blackcrab Live preview — 2026-12-23
+
+User requested a Skydive-style feature. Worktree `/private/tmp/blackcrab-live-mac`,
+branch `feature/blackcrab-live`, implementation `0d656c7f00b572f664e0b9484bad4c41743cea14`
+based on stage `04be3e0`. The follow-up commit only records this checkpoint.
+Find the PR with `gh pr list --head feature/blackcrab-live`. Next inspect checks,
+reviews and base before integrating. See [Live guide](blackcrab-live.md).
+Keep the existing installation and provider sessions intact. Do not use a
+paid key or capture personal windows for tests.
+
+Root and workspace types, root build, locked Mac debug build, 337 Rust tests
+(15 ignored), 160 root, 191 mobile (1 skipped), 105 activation/root, 44 mobile
+experience/resolution and 24 iOS preparation tests passed. Swift tests passed
+for mock responses, expiring approvals and encrypted loopback including wrong-key
+rejection. The ad-hoc standalone preview at
+`~/Downloads/Blackcrab-Live-Preview-btOq2a/Blackcrab Live Preview.app` verified
+and opened its panel, then exited. No production installation, real provider,
+Accessibility control, voice or screen-sharing acceptance. Agent handoff is
+manual copy. No direct use of ChatGPT Skydive or remote cloud relay.
+
+The first iOS staging attempt failed for missing package license. Fixed in the
+implementation. Second Release simulator build finished successfully, including
+native module and Hermes markers. All 3,485 staged inputs match the implementation.
+Report `/private/tmp/blackcrab-ios-9yjl80/artifacts/build-report.json` and app
+`/private/tmp/blackcrab-ios-9yjl80/blackcrab-ios-derived-IiCBQn/Build/Products/Release-iphonesimulator/Blackcrab.app`
+are temporary. No build still running. The device panel only listed Android
+even after retry. Fresh shutdown iOS 26.2 simulator FA7552E0-B66B-46B2-965A-7A1041A66F36
+was never driven. Resume UI testing only when device_list exposes it.
+Use a physical phone for pairing and a disposable target for control/lock/stop
+tests. Full native acceptance, reviewed integrated Mac installation and an
+accessible TestFlight build remain outstanding. No Live upload or release yet.
+
+
 ## Mobile iPad features checkpoint — 1.1.0 submitted for App Review (2026-11-21)
 
 Version 1.1.0 (build 8) is `WAITING_FOR_REVIEW` in App Store Connect (review

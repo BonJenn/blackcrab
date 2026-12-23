@@ -16,6 +16,7 @@
     "pretest": "node ../../mobile-experience/resources-cli.mjs --ui-only"
   },
   "dependencies": {
+    "@blackcrab/live": "0.1.0",
     "@clerk/expo": "4.14.0",
     "@clerk/expo-native-components": "0.4.0",
     "@effect/atom-react": "4.1.2",

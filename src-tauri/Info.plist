@@ -18,6 +18,12 @@
     <string>Blackcrab needs access to removable volumes so your agents can work with files on external drives.</string>
     <key>NSNetworkVolumesUsageDescription</key>
     <string>Blackcrab needs access to network volumes so your agents can work with files on shared drives.</string>
+    <key>NSBonjourServices</key>
+    <array><string>_bc-live._tcp</string></array>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Dictate directions in Blackcrab Live.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Turn spoken directions into text on this Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Blackcrab uses your local network to connect to agent environments and services on your devices.</string>
     <key>NSAppleEventsUsageDescription</key>

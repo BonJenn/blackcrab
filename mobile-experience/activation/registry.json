@@ -462,6 +462,184 @@
       "afterSha256": "6f32ff267b3b87756b91964c95b28aa7b45b19173f12249a9b27df5e6afe9c0a"
     },
     {
+      "path": "src/features/threads/ThreadDetailScreen.tsx",
+      "beforeSha256": "c326d734190f0ecab120fd1968001b841b1dc1573723acf1e0fda3a1e7021fd2",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "readonly onPickDraftMedia: () => Promise<void>;",
+          "after": "readonly onPickDraftMedia: (source: \"library\" | \"camera\") => Promise<void>;",
+          "count": 1
+        }
+      ],
+      "afterSha256": "e58118b7fc0302104355c2dae9bbd654f827947ab98ecb72e15e88c4966b6237"
+    },
+    {
+      "path": "src/features/threads/ComposerAttachmentButton.tsx",
+      "beforeSha256": "8194f73d1e72bf03eaca0cca17dcbf023e625efd58ab00eec1b6c3c9ae3d0610",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "  { id: \"photos\",",
+          "after": "  { id: \"camera\", title: \"Take Photo\", image: \"camera\" },\n  { id: \"photos\",",
+          "count": 1
+        },
+        {
+          "before": "readonly onPickMedia: () => Promise<void>;",
+          "after": "readonly onPickMedia: (source: \"library\" | \"camera\") => Promise<void>;",
+          "count": 1
+        },
+        {
+          "before": "  readonly supportsFiles: boolean;\n",
+          "after": "",
+          "count": 1
+        },
+        {
+          "before": "readonly onPickFiles: () => Promise<void>;",
+          "after": "readonly onPickFiles?: (() => Promise<void>) | undefined;",
+          "count": 1
+        },
+        {
+          "before": "export function ComposerAttachmentButton",
+          "after": "const IMAGE_MENU_ACTIONS = ATTACHMENT_MENU_ACTIONS.filter(action => action.id !== \"files\");\n\nexport function ComposerAttachmentButton",
+          "count": 1
+        },
+        {
+          "before": "      onPress={props.supportsFiles ? undefined : () => void props.onPickMedia()}\n",
+          "after": "",
+          "count": 1
+        },
+        {
+          "before": "if (props.disabled || !props.supportsFiles)",
+          "after": "if (props.disabled)",
+          "count": 1
+        },
+        {
+          "before": "actions={ATTACHMENT_MENU_ACTIONS}",
+          "after": "actions={props.onPickFiles ? ATTACHMENT_MENU_ACTIONS : IMAGE_MENU_ACTIONS}",
+          "count": 1
+        },
+        {
+          "before": "if (nativeEvent.event === \"photos\") {\n          void props.onPickMedia();",
+          "after": "if (nativeEvent.event === \"camera\") {\n          void props.onPickMedia(\"camera\");\n        } else if (nativeEvent.event === \"photos\") {\n          void props.onPickMedia(\"library\");",
+          "count": 1
+        },
+        {
+          "before": "void props.onPickFiles();",
+          "after": "void props.onPickFiles?.();",
+          "count": 1
+        }
+      ],
+      "afterSha256": "3c26d68bec692e4d43cd2161ab77d70e555254e70e82a94e18ed39e8e4ae6079"
+    },
+    {
+      "path": "src/state/use-composer-attachment-actions.ts",
+      "beforeSha256": "e3a004a07d5bd4df84289526f4aef9ab3ff53a9d82555491f5c7de70f37f3322",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "const onPickDraftMedia = async () =>",
+          "after": "const onPickDraftMedia = async (source: \"library\" | \"camera\") =>",
+          "count": 1
+        },
+        {
+          "before": "const result = await pickComposerMedia({",
+          "after": "const result = await pickComposerMedia({\n        source,",
+          "count": 1
+        }
+      ],
+      "afterSha256": "1c8618bce67e39a0664f672fb8c34c285d950c32e69677f6983463df0d6045c0"
+    },
+    {
+      "path": "src/features/threads/QuestionAttachments.tsx",
+      "beforeSha256": "17bdb966e06cb9200eb136a522f418575058da222b7c505fc6981c81926ed783",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "          supportsFiles\n",
+          "after": "",
+          "count": 1
+        },
+        {
+          "before": "kind: \"media\" | \"files\"",
+          "after": "kind: \"library\" | \"camera\" | \"files\"",
+          "count": 1
+        },
+        {
+          "before": "await pickComposerMedia({",
+          "after": "await pickComposerMedia({\n              source: kind,",
+          "count": 1
+        },
+        {
+          "before": "onPickMedia={() => pick(\"media\")}",
+          "after": "onPickMedia={pick}",
+          "count": 1
+        }
+      ],
+      "afterSha256": "c8fde4918bb1689d3e43ad4ec897af6e130a91e96431b8e131ce7c05db622114"
+    },
+    {
+      "path": "src/features/review/ReviewCommentComposerSheet.tsx",
+      "beforeSha256": "a2f71845aae7bfc4c819574847e9b54859ea3a628c9d514f9ff7a9bdafaff0b7",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "import { ComposerAttachmentStrip }",
+          "after": "import { ComposerAttachmentButton } from \"../threads/ComposerAttachmentButton\";\nimport { ComposerAttachmentStrip }",
+          "count": 1
+        },
+        {
+          "before": "function handlePickImages()",
+          "after": "function handlePickImages(source: \"library\" | \"camera\")",
+          "count": 1
+        },
+        {
+          "before": "pickComposerImages({ existingCount:",
+          "after": "pickComposerImages({ source, existingCount:",
+          "count": 1
+        },
+        {
+          "before": "<ControlPill\n              accessibilityLabel=\"Add image\"\n              icon=\"plus\"\n              onPress={() => void handlePickImages()}\n            />",
+          "after": "<ComposerAttachmentButton onPickMedia={handlePickImages} />",
+          "count": 2
+        }
+      ],
+      "afterSha256": "60a2ff5f49454ed81fea0c4e8f4c358266753eb169499edaceeb4f430d0fe6f4"
+    },
+    {
+      "path": "src/lib/composerImages.ts",
+      "beforeSha256": "5ab3b7f876a75ddeb45d849a888c899b46eed4ec499daf0bd58f4502f9ca5c0b",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "The photo library is unavailable right now.",
+          "after": "The image picker is unavailable right now.",
+          "count": 2
+        },
+        {
+          "before": "pickComposerImages(input: { readonly existingCount: number }",
+          "after": "pickComposerImages(input: { readonly existingCount: number; readonly source?: \"library\" | \"camera\" }",
+          "count": 1
+        },
+        {
+          "before": "pickComposerMedia(input: {",
+          "after": "pickComposerMedia(input: {\n  readonly source?: \"library\" | \"camera\";",
+          "count": 1
+        },
+        {
+          "before": "    result = await imagePicker.launchImageLibraryAsync({\n      mediaTypes: input.maxVideoBytes === undefined ? [\"images\"] : [\"images\", \"videos\"],\n      allowsMultipleSelection: true,\n      selectionLimit: remainingSlots,\n      // Base64 makes iOS decode all full-size photos and stalls JS with large strings; read bytes only as needed.\n      base64: false,\n      quality: 1,\n      shouldDownloadFromNetwork: true,\n    });",
+          "after": "    if (input.source === \"camera\") {\n      const permission = await imagePicker.requestCameraPermissionsAsync();\n      if (!permission.granted) {\n        return { attachments: [], error: \"Allow camera access for Blackcrab in Settings to take a photo.\" };\n      }\n      result = await imagePicker.launchCameraAsync({\n        mediaTypes: [\"images\"],\n        base64: false,\n        quality: 0.85,\n      });\n    } else {\n      result = await imagePicker.launchImageLibraryAsync({\n        mediaTypes: input.maxVideoBytes === undefined ? [\"images\"] : [\"images\", \"videos\"],\n        allowsMultipleSelection: true,\n        selectionLimit: remainingSlots,\n        // Read bytes only as needed to avoid full-size base64 strings on the JS thread.\n        base64: false,\n        quality: 1,\n        shouldDownloadFromNetwork: true,\n      });\n    }",
+          "count": 1
+        },
+        {
+          "before": "error: error instanceof Error ? error.message : \"Could not open the photo library.\",",
+          "after": "error: input.source === \"camera\"\n        ? \"Could not open the camera. Try again or choose a photo from your library.\"\n        : error instanceof Error ? error.message : \"Could not open the photo library.\",",
+          "count": 1
+        }
+      ],
+      "afterSha256": "41f253b3500eef4fd65bfc0259c08118e27ab3e4e585cf80f3d38add7ce76039"
+    },
+    {
       "path": "src/Stack.tsx",
       "beforeSha256": "7de23d8416c85a68b6619b63fa600bf77157097b2c9dc7d703d2668c9dbaac1c",
       "kind": "replace",
@@ -656,12 +834,12 @@
       "replacements": [
         {
           "before": "import { Platform, View } from \"react-native\";",
-          "after": "import { Alert, Keyboard, Platform, View } from \"react-native\";\nimport { managedRootLifecycle } from \"../../../../../owned-root-lifecycle.mjs\";",
+          "after": "import { Alert, Keyboard, Platform, View } from \"react-native\";\nimport { requireOptionalNativeModule } from \"expo-modules-core\";\nimport { managedRootLifecycle } from \"../../../../../owned-root-lifecycle.mjs\";",
           "count": 1
         },
         {
           "before": "{ title: \"Connections\", rows: props.connections }",
-          "after": "{ title: \"Connections\", rows: [...props.connections, { id: \"previousHosts\", icon: \"server.rack\" as const, label: \"Previously paired hosts\", onPress: () => {\n      if (managedRootLifecycle.requestLegacy()) Keyboard.dismiss();\n      else Alert.alert(\"Voice input is active\", \"Finish or cancel voice input before opening previously paired hosts.\");\n    } }] }",
+          "after": "{ title: \"Connections\", rows: [...props.connections, ...(Platform.OS === \"ios\" ? [{ id: \"blackcrabLive\", icon: \"desktopcomputer\" as const, label: \"Blackcrab Live\", onPress: async () => {\n      Keyboard.dismiss();\n      const live = requireOptionalNativeModule<{ open(): Promise<boolean> }>(\"BlackcrabLive\");\n      if (!await live?.open().catch(() => false)) Alert.alert(\"Live unavailable\", \"Close any open dialog and check that you have the latest native app.\");\n    } }] : []), { id: \"previousHosts\", icon: \"server.rack\" as const, label: \"Previously paired hosts\", onPress: () => {\n      if (managedRootLifecycle.requestLegacy()) Keyboard.dismiss();\n      else Alert.alert(\"Voice input is active\", \"Finish or cancel voice input before opening previously paired hosts.\");\n    } }] }",
           "count": 1
         },
         {
@@ -695,7 +873,7 @@
           "count": 1
         }
       ],
-      "afterSha256": "83efd0302857aaf27679ddabb416104ad4d685641c2a90270e40e0282a6d443c"
+      "afterSha256": "753c0809b6811d27c489b7ff9e5cc0f0a8368e66a759ad3f3e26b2d418c7f78e"
     },
     {
       "path": "src/features/settings/SettingsAuthRouteScreen.tsx",
@@ -954,12 +1132,27 @@
       "kind": "replace",
       "replacements": [
         {
+          "before": "readonly onPickDraftMedia: () => Promise<void>;",
+          "after": "readonly onPickDraftMedia: (source: \"library\" | \"camera\") => Promise<void>;",
+          "count": 1
+        },
+        {
+          "before": "                supportsFiles={props.serverConfig !== null}\n",
+          "after": "",
+          "count": 1
+        },
+        {
+          "before": "onPickFiles={props.onPickDraftFiles}",
+          "after": "onPickFiles={props.serverConfig !== null ? props.onPickDraftFiles : undefined}",
+          "count": 1
+        },
+        {
           "before": "T3 Code",
           "after": "Blackcrab",
           "count": 1
         }
       ],
-      "afterSha256": "b8ba852ce032774bf6371e444f9236f95b714c76c9bc689200199592ffc380e6"
+      "afterSha256": "e6345bf25fc7e5677429d0cd320b8129c1c7a2c7fc31d9dda7f0aed9b2218c28"
     },
     {
       "path": "src/features/threads/ThreadNavigationSidebar.tsx",

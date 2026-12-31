@@ -156,7 +156,89 @@ brand_files = [
  'src/features/pull-requests/pullRequestAgentTasks.ts',
  'src/widgets/subscriptionUsageSnapshot.ts',
 ]
+# Keep capture on the existing media path so draft ownership, limits, image
+# processing and upload behavior are identical for camera and library images.
+media_callback = '(source: "library" | "camera") => Promise<void>'
+draft_media_prop = ('readonly onPickDraftMedia: () => Promise<void>;', f'readonly onPickDraftMedia: {media_callback};', 1)
+add('src/features/threads/ThreadDetailScreen.tsx', [draft_media_prop])
+add('src/features/threads/ComposerAttachmentButton.tsx', [
+ ('  { id: "photos",', '  { id: "camera", title: "Take Photo", image: "camera" },\n  { id: "photos",', 1),
+ ('readonly onPickMedia: () => Promise<void>;', f'readonly onPickMedia: {media_callback};', 1),
+ ('  readonly supportsFiles: boolean;\n', '', 1),
+ ('readonly onPickFiles: () => Promise<void>;', 'readonly onPickFiles?: (() => Promise<void>) | undefined;', 1),
+ ('export function ComposerAttachmentButton', 'const IMAGE_MENU_ACTIONS = ATTACHMENT_MENU_ACTIONS.filter(action => action.id !== "files");\n\nexport function ComposerAttachmentButton', 1),
+ ('      onPress={props.supportsFiles ? undefined : () => void props.onPickMedia()}\n', '', 1),
+ ('if (props.disabled || !props.supportsFiles)', 'if (props.disabled)', 1),
+ ('actions={ATTACHMENT_MENU_ACTIONS}', 'actions={props.onPickFiles ? ATTACHMENT_MENU_ACTIONS : IMAGE_MENU_ACTIONS}', 1),
+ ('if (nativeEvent.event === "photos") {\n          void props.onPickMedia();', '''if (nativeEvent.event === "camera") {
+          void props.onPickMedia("camera");
+        } else if (nativeEvent.event === "photos") {
+          void props.onPickMedia("library");''', 1),
+ ('void props.onPickFiles();', 'void props.onPickFiles?.();', 1),
+])
+add('src/state/use-composer-attachment-actions.ts', [
+ ('const onPickDraftMedia = async () =>', 'const onPickDraftMedia = async (source: "library" | "camera") =>', 1),
+ ('const result = await pickComposerMedia({', 'const result = await pickComposerMedia({\n        source,', 1),
+])
+add('src/features/threads/QuestionAttachments.tsx', [
+ ('          supportsFiles\n', '', 1),
+ ('kind: "media" | "files"', 'kind: "library" | "camera" | "files"', 1),
+ ('await pickComposerMedia({', 'await pickComposerMedia({\n              source: kind,', 1),
+ ('onPickMedia={() => pick("media")}', 'onPickMedia={pick}', 1),
+])
+add('src/features/review/ReviewCommentComposerSheet.tsx', [
+ ('import { ComposerAttachmentStrip }', 'import { ComposerAttachmentButton } from "../threads/ComposerAttachmentButton";\nimport { ComposerAttachmentStrip }', 1),
+ ('function handlePickImages()', 'function handlePickImages(source: "library" | "camera")', 1),
+ ('pickComposerImages({ existingCount:', 'pickComposerImages({ source, existingCount:', 1),
+ ('''<ControlPill
+              accessibilityLabel="Add image"
+              icon="plus"
+              onPress={() => void handlePickImages()}
+            />''', '<ComposerAttachmentButton onPickMedia={handlePickImages} />', 2),
+])
+add('src/lib/composerImages.ts', [
+ ('The photo library is unavailable right now.', 'The image picker is unavailable right now.', 2),
+ ('pickComposerImages(input: { readonly existingCount: number }', 'pickComposerImages(input: { readonly existingCount: number; readonly source?: "library" | "camera" }', 1),
+ ('pickComposerMedia(input: {', 'pickComposerMedia(input: {\n  readonly source?: "library" | "camera";', 1),
+ ('''    result = await imagePicker.launchImageLibraryAsync({
+      mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
+      allowsMultipleSelection: true,
+      selectionLimit: remainingSlots,
+      // Base64 makes iOS decode all full-size photos and stalls JS with large strings; read bytes only as needed.
+      base64: false,
+      quality: 1,
+      shouldDownloadFromNetwork: true,
+    });''', '''    if (input.source === "camera") {
+      const permission = await imagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        return { attachments: [], error: "Allow camera access for Blackcrab in Settings to take a photo." };
+      }
+      result = await imagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        base64: false,
+        quality: 0.85,
+      });
+    } else {
+      result = await imagePicker.launchImageLibraryAsync({
+        mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
+        allowsMultipleSelection: true,
+        selectionLimit: remainingSlots,
+        // Read bytes only as needed to avoid full-size base64 strings on the JS thread.
+        base64: false,
+        quality: 1,
+        shouldDownloadFromNetwork: true,
+      });
+    }''', 1),
+ ('error: error instanceof Error ? error.message : "Could not open the photo library.",', '''error: input.source === "camera"
+        ? "Could not open the camera. Try again or choose a photo from your library."
+        : error instanceof Error ? error.message : "Could not open the photo library.",''', 1),
+])
 account_recovery = {
+ 'src/features/threads/ThreadComposer.tsx': [
+  draft_media_prop,
+  ('                supportsFiles={props.serverConfig !== null}\n', '', 1),
+  ('onPickFiles={props.onPickDraftFiles}', 'onPickFiles={props.serverConfig !== null ? props.onPickDraftFiles : undefined}', 1),
+ ],
  'src/features/connection/ConnectionsNewRouteScreen.tsx': [
   ('Scan the code from t3 pair or desktop Connections settings', "Scan the code in the desktop app's Connections settings", 1),
   ('          disabled={!isLoaded}\n', '', 1),
@@ -197,8 +279,8 @@ account_recovery = {
           {liveActivityStatus === "signed-out" && canClearLiveActivitiesPreference ? (''', 1),
  ],
  'src/features/settings/SettingsRouteScreen.tsx': [
-  ('import { Platform, View } from "react-native";', 'import { Alert, Keyboard, Platform, View } from "react-native";\nimport { managedRootLifecycle } from "../../../../../owned-root-lifecycle.mjs";', 1),
-  ('{ title: "Connections", rows: props.connections }', '{ title: "Connections", rows: [...props.connections, { id: "previousHosts", icon: "server.rack" as const, label: "Previously paired hosts", onPress: () => {\n      if (managedRootLifecycle.requestLegacy()) Keyboard.dismiss();\n      else Alert.alert("Voice input is active", "Finish or cancel voice input before opening previously paired hosts.");\n    } }] }', 1),
+  ('import { Platform, View } from "react-native";', 'import { Alert, Keyboard, Platform, View } from "react-native";\nimport { requireOptionalNativeModule } from "expo-modules-core";\nimport { managedRootLifecycle } from "../../../../../owned-root-lifecycle.mjs";', 1),
+  ('{ title: "Connections", rows: props.connections }', '{ title: "Connections", rows: [...props.connections, ...(Platform.OS === "ios" ? [{ id: "blackcrabLive", icon: "desktopcomputer" as const, label: "Blackcrab Live", onPress: async () => {\n      Keyboard.dismiss();\n      const live = requireOptionalNativeModule<{ open(): Promise<boolean> }>("BlackcrabLive");\n      if (!await live?.open().catch(() => false)) Alert.alert("Live unavailable", "Close any open dialog and check that you have the latest native app.");\n    } }] : []), { id: "previousHosts", icon: "server.rack" as const, label: "Previously paired hosts", onPress: () => {\n      if (managedRootLifecycle.requestLegacy()) Keyboard.dismiss();\n      else Alert.alert("Voice input is active", "Finish or cancel voice input before opening previously paired hosts.");\n    } }] }', 1),
   ('import { useAuth, useUser } from "@clerk/expo";', 'import { useAuth, useUser } from "@clerk/expo";\nimport { useAccountConnectionStatus } from "../cloud/AccountConnectionStatus";\nimport { useAccountDeletion } from "../cloud/AccountDeletion";', 1),
   # In-app account deletion: directly in Settings, shown while signed in.
   ('  const { savedConnectionsById } = useSavedRemoteConnections();\n  const accountLabel', '  const { savedConnectionsById } = useSavedRemoteConnections();\n  const accountDeletion = useAccountDeletion();\n  const accountLabel', 1),

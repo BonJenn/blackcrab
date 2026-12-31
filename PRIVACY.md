@@ -38,6 +38,25 @@ are not included. Turn it off with "Share anonymous usage data" in the
 workspace settings screen, or set `BLACKCRAB_ANALYTICS=off`. Versions 0.4.2
 through 0.4.6 sent none of these events.
 
+## Blackcrab Live preview
+
+**Find windows** reads the on-screen window list. **Start Live** captures the
+selected window, including any sensitive content that appears later. The Mac
+preview stays local until you pair a viewer or request assistance. Live uses
+on-device speech recognition on the Mac. Hands-free mode can send nearby speech
+as transcribed text. The iOS keyboard follows your device’s dictation settings.
+
+The Mac sends a snapshot, direction and prior approved actions to the OpenAI
+Responses API for each step. This uses the key entered on the Mac, with
+`store: false`. OpenAI’s applicable API data retention terms still apply.
+Live keeps the key and frames in memory and clears session state on stop.
+**Copy brief** places text on the system clipboard, which can sync to other devices.
+
+An optional local viewer receives window images, title, status and proposed
+actions over a TLS connection authenticated by the QR code. It can send
+directions, approve actions, pause and stop. Keep that code private. Live does
+not save this pairing. See the [Live guide](docs/blackcrab-live.md).
+
 ## Local Storage
 
 Blackcrab stores UI preferences in browser localStorage, including theme,

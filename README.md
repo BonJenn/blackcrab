@@ -1,9 +1,9 @@
 # Blackcrab
 
 Blackcrab is a desktop workspace for coding agents, projects, source control,
-terminals and remote access. Its managed Electron workspace is the sole desktop
-interface. Opening the app prepares the background service and opens the workspace
-automatically; the native launcher handles startup recovery and signed updates.
+terminals and remote access. Opening the app prepares the background service and
+opens the managed Electron workspace automatically. The native launcher handles
+startup recovery, signed updates and the optional [Blackcrab Live preview](docs/blackcrab-live.md).
 
 [Blackcrab 0.4.2 for Apple-silicon Macs](https://github.com/BonJenn/blackcrab/releases/tag/v0.4.2)
 is published with a signed and notarized installer. Owner UI/lifecycle testing and

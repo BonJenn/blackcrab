@@ -1,3 +1,11 @@
+Continue Blackcrab Live in /private/tmp/blackcrab-live-mac on feature/blackcrab-live.
+Read the 2026-12-23 checkpoint in docs/agent-handoff.md and docs/blackcrab-live.md.
+Implementation 0d656c7, then docs only. Check the stage PR, reviews and CI.
+No build is running. Standalone Mac preview opens, iOS simulator build succeeded,
+device panel did not expose iOS. Preserve primary checkout and sessions.
+Physical pairing, control, speech and provider testing, integrated Mac installation
+and TestFlight delivery still need verification. Earlier context follows.
+
 Mobile iPad IDE mode, widget and pane mode ship as version 1.1.0 (build 8), submitted for App Review
 on 2026-11-21 and waiting; see the "Mobile iPad features checkpoint" at the top of docs/agent-handoff.md.
 Pane mode and IDE mode were seen on an iPad simulator; the widget never has been.

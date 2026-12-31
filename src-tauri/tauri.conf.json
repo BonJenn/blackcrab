@@ -27,6 +27,7 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
+    "macOS": { "entitlements": "Live.entitlements" },
     "targets": "all",
     "icon": [
       "icons/32x32.png",

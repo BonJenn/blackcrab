@@ -156,6 +156,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - name: Blackcrab Live approval and encrypted transport tests
+        run: |
+          swiftc src-tauri/live/*.swift packages/live/ios/LiveWire.swift src-tauri/tests/LiveTests.swift -o "$RUNNER_TEMP/live-tests"
+          "$RUNNER_TEMP/live-tests"
+          xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios18.0-simulator -typecheck packages/live/ios/Live{Wire,Remote}.swift
       - name: Mac installer transaction and signature rejection tests
         working-directory: src-tauri
         run: cargo test --locked --lib macos_updater

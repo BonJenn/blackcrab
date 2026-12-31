@@ -1,0 +1,93 @@
+--- a/apps/web/src/components/sidebar/SidebarSubagents.tsx
++++ b/apps/web/src/components/sidebar/SidebarSubagents.tsx
+@@ -1,3 +1,4 @@
++import { AgentCrab } from "../crabs/AgentCrab";
+ import { useState } from "react";
+ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+@@ -6,13 +7,18 @@
+ import { useQuietThreadProjection, useHiddenThreadKeys } from "../../state/entities";
+ import { useSubagentActions } from "../chat/useSubagentActions";
+
+-type Navigation = { current: ScopedThreadRef | null; open: (ref: ScopedThreadRef) => void };
++type Navigation = {
++  projectId?: string | undefined;
++  current: ScopedThreadRef | null;
++  open: (ref: ScopedThreadRef) => void;
++};
+
+ function ChildRow({
+   child,
+   current,
+   open,
+   groupKey,
++  projectId,
+ }: Navigation & { child: Child; groupKey: string }) {
+   const actions = useSubagentActions(current, child.ref, child.title);
+   return (
+@@ -34,6 +40,17 @@
+       >
+         ●
+       </span>
++      {projectId ? (
++        <AgentCrab
++          thread={{
++            environmentId: child.ref.environmentId,
++            projectId,
++            id: child.ref.threadId,
++            title: child.title,
++          }}
++          width={19}
++        />
++      ) : null}
+       <span className="truncate">{child.title}</span>
+     </button>
+   );
+@@ -45,7 +62,14 @@
+   open,
+   running,
+   parentKey,
+-}: Navigation & { parentKey: string; childrenById: Map<string, Child>; running: boolean }) {
++  projectId,
++  childProjects,
++}: Navigation & {
++  childProjects: ReadonlyMap<string, string>;
++  parentKey: string;
++  childrenById: Map<string, Child>;
++  running: boolean;
++}) {
+   const [expanded, setExpanded] = useState(running);
+   const groupKey = `subagents:${parentKey}`;
+   return (
+@@ -66,6 +90,7 @@
+             key={scopedThreadKey(child.ref)}
+             child={child}
+             groupKey={groupKey}
++            projectId={childProjects.get(scopedThreadKey(child.ref)) ?? projectId}
+             current={current}
+             open={open}
+           />
+@@ -77,6 +102,7 @@
+ export function SidebarSubagents({
+   parent,
+   shells,
++  projectId,
+   activeFamily,
+   current,
+   open,
+@@ -93,6 +119,15 @@
+   return (
+     <ChildGroup
+       parentKey={scopedThreadKey(parent)}
++      projectId={projectId}
++      childProjects={
++        new Map(
++          shells.map((s) => [
++            scopedThreadKey({ environmentId: s.environmentId, threadId: s.id }),
++            s.projectId,
++          ]),
++        )
++      }
+       key={String(running)}
+       running={running}
+       childrenById={childrenById}

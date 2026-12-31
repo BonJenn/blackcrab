@@ -21,6 +21,29 @@ continues to own replies, approval checks, queueing and preferences. The inbox
 does not create another copy of message history or mark a thread visited just
 by displaying it.
 
+## Agent crabs
+
+Each thread gets a crab. Threads in a project share a shell color, and each
+thread keeps its expression when you rename it. There are six expressions and
+eight colors. Two threads can have the same face. A crab is a visual cue,
+and the status, provider and approval indicators still tell you what is running.
+
+- On desktop, click the crab beside a conversation title or right-click a
+  sidebar thread and choose **Customize crab**. Set the expression and choose
+  **This agent** or **Project default** for the color.
+- On iPhone or iPad, touch and hold a thread and choose **Customize agent icon**.
+  Touch and hold a Mission Control row to open the picker directly.
+- Restore automatic choices with **Automatic** and **Use project color** on
+  desktop or **Auto** and **Project** on mobile. A custom project icon stays
+  in its usual place until you pick a crab for the thread or project.
+- To bring back the standard icons without forgetting your choices, turn off
+  **Crab icons** in desktop Mission Control or **Show agent crabs** under
+  **Settings → Appearance** on mobile.
+
+Automatic colors and faces use the same rules on both platforms. Custom
+choices stay on each device and are scoped to the connected environment.
+Changing an icon never sends a message or changes an agent's model.
+
 ## Model Arena
 
 Choose **New comparison** and start a new Git thread. Shift-click two or three
@@ -95,7 +118,8 @@ Run the portable tests from the Blackcrab checkout with the pinned toolchain.
 
 ```sh
 node --test managed-desktop/mission-*.test.mjs mobile-experience/activation/mission-control.test.mjs
-npm test --workspace apps/mobile -- src/missionControl.test.ts
+node --test managed-desktop/agent-crabs.test.mjs mobile-experience/activation/agent-crabs.test.mjs
+npm test --workspace apps/mobile -- src/missionControl.test.ts src/agentCrabs.test.ts
 ```
 
 For Chromium regression tests, use a fresh desktop producer source prepared

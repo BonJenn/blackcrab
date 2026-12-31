@@ -21,6 +21,7 @@ import { useNavigationThreadShells, useProjects } from "../../state/entities";
 import { environmentShell } from "../../state/shell";
 import { environmentThreadShells } from "../../state/threads";
 import { workspaceConnections, useWorkspaceEnvironments } from "../../state/workspace";
+import { AgentCrabIcon } from "../crabs/AgentCrab";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { openSettings } from "../settings/settings-navigation";
 import { useThreadListNow } from "../threads/use-thread-list-now";
@@ -178,6 +179,10 @@ export function MissionControlScreen() {
         )}
         renderItem={({ item }) => {
           const { thread } = item;
+          const editIcon = () => navigation.navigate("AgentCrab", {
+            environmentId: thread.environmentId,
+            threadId: thread.id,
+          });
           const title = thread.title.trim() || "Untitled thread";
           const detail = [names.get(thread.environmentId), projectTitle(thread), thread.branch, thread.modelSelection.model]
             .filter(Boolean).join(" · ");
@@ -188,7 +193,13 @@ export function MissionControlScreen() {
             <Pressable accessibilityRole="button" accessibilityHint="Open thread"
               accessibilityLabel={[title, item.reason, time, detail].filter(Boolean).join(", ")}
               onPress={() => open(item)}
+              onLongPress={editIcon}
+              accessibilityActions={[{ name: "agentIcon", label: "Customize agent icon" }]}
+              onAccessibilityAction={(event) => {
+                if (event.nativeEvent.actionName === "agentIcon") editIcon();
+              }}
               className="mx-4 my-1 flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:bg-subtle">
+              <AgentCrabIcon thread={thread} size={36} />
               <View className="flex-1 gap-1">
                 <View className="flex-row items-center justify-between gap-2">
                   <Text className={item.bucket === "Needs you"

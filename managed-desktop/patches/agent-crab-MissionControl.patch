@@ -1,0 +1,29 @@
+--- a/apps/web/src/components/mission/MissionControl.tsx
++++ b/apps/web/src/components/mission/MissionControl.tsx
+@@ -1,3 +1,4 @@
++import { AgentCrab, CrabToggle } from "../crabs/AgentCrab";
+ import { useAtomValue } from "@effect/atom-react";
+ import { liveShellEnvironmentIdsAtom } from "../../state/shell";
+ import { useState } from "react";
+@@ -149,7 +150,12 @@
+           <div className="flex items-center gap-3 px-5 pb-3 pt-5">
+             <RadarIcon className="size-5" />
+             <DialogTitle>Mission Control</DialogTitle>
+-            <span className="text-xs text-muted-foreground">{connected.length} connected</span>
++            <span className="hidden text-xs text-muted-foreground sm:block">
++              {connected.length} connected
++            </span>
++            <span className="ml-auto mr-8">
++              <CrabToggle />
++            </span>
+           </div>
+           <nav aria-label="Mission Control" className="flex gap-1 overflow-x-auto border-b px-4">
+             {tabs.map(([name, Icon]) => (
+@@ -252,6 +258,7 @@
+                           onClick={() => open(t)}
+                           className="group flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-muted/60"
+                         >
++                          <AgentCrab thread={t} width={32} />
+                           <span className="min-w-0 flex-1">
+                             <span className="block truncate font-medium">{t.title}</span>
+                             <span className="block truncate text-xs text-muted-foreground">

@@ -347,12 +347,17 @@ private final class Driver {
     func run() throws {
         let fm=FileManager.default
         let permit = URL(fileURLWithPath:inputPermit)
-        try require(NSUserName()=="runner" && NSHomeDirectory()==home.path && getuid() != 0 &&
-                    inputProof.hasPrefix("/Users/runner/") && record.lastPathComponent=="blackcrab-proof" &&
-                    permit.deletingLastPathComponent().deletingLastPathComponent().path==record.deletingLastPathComponent().path &&
-                    inputNonce.count==12 && inputNonce.allSatisfy(\.isHexDigit),"wrong-session")
+        try require(NSUserName()=="runner","unexpected-login")
+        try require(NSHomeDirectory()==home.path,"unexpected-home")
+        try require(getuid() != 0,"unexpected-uid")
+        try require(inputProof.hasPrefix("/Users/runner/") && record.lastPathComponent=="blackcrab-proof","proof-location")
+        try require(permit.deletingLastPathComponent().deletingLastPathComponent().path==record.deletingLastPathComponent().path,"proof-owner")
+        try require(inputNonce.count==12 && inputNonce.allSatisfy(\.isHexDigit),"invalid-permit")
+        currentPhase="reading-permit"
         try require(try String(contentsOf:permit,encoding:.utf8)==inputNonce,"used-permit")
+        currentPhase="using-permit"
         try fm.removeItem(at:permit)
+        currentPhase="creating-evidence"
         try Data().write(to:evidence,options:.withoutOverwriting)
         try require(noOwners() && !fm.fileExists(atPath:profile.path) && !fm.fileExists(atPath:serviceFile.path),"nonempty-account")
         try require(try pidForService()==nil,"existing-registration")
@@ -378,7 +383,7 @@ final class ReleaseTests: XCTestCase {
         do {
             try driver.run()
         } catch {
-            var reason="test-runtime"
+            var reason="test-runtime-\((error as NSError).code)"
             if case ProbeFailure.unavailable(let code)=error { reason=code }
             try? event("failed",["step":driver.currentPhase,"reason":reason])
             XCTFail("Previous release runner preflight failed during \(driver.currentPhase) (\(reason))")

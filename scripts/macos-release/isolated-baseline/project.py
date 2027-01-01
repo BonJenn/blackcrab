@@ -130,7 +130,8 @@ def diagnose(work,proof):
         'driver-crash':"crash|lost connection|unexpectedly exited|Early unexpected exit"}
     statuses=[k for k,v in categories.items() if re.search(v,log,re.I)]
     lines=re.findall(r'Lifecycle\.swift:(\d+)',log)
-    payload={"phases":statuses,"source_lines":sorted({int(n) for n in lines})[:20]}
+    hints=re.findall(r"failed during ([a-z0-9-]{1,52}) \(([a-z0-9-]{1,55})\)", log)
+    payload={"testHints":hints[:3],"phases":statuses,"source_lines":sorted({int(n) for n in lines})[:20]}
     print("Bounded diagnostic",payload)
     (proof/"diagnosis.json").write_text(json.dumps(payload))
 

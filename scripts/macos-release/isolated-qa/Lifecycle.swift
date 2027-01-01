@@ -236,14 +236,23 @@ private final class Driver {
         var acknowledged = false
         launcher = nil
         workspace = nil
-        NSWorkspace.shared.openApplication(at:appRoot,configuration:config) { app, _ in
+        var launchCode: Int?
+        NSWorkspace.shared.openApplication(at:appRoot,configuration:config) { app, error in
+            let code = (error as NSError?)?.code
             Task { @MainActor in
                 self.launcher = app
+                launchCode = code
                 acknowledged = true
             }
         }
         try wait("launcher-start",seconds:45) { acknowledged }
-        guard let launcher, launcher.bundleIdentifier==rootID, launcher.bundleURL?.path == appRoot.path else { throw ProbeFailure.unavailable("launcher-identity") }
+        guard let launcher else { throw ProbeFailure.unavailable("launch-error-\(launchCode ?? 0)") }
+        try wait("launcher-registration",seconds:45) {
+            try require(!launcher.isTerminated,"launcher-exited-early")
+            if let id=launcher.bundleIdentifier { try require(id==rootID,"wrong-launcher-id") }
+            if let bundle=launcher.bundleURL { try require(bundle.path==appRoot.path,"wrong-launcher-url") }
+            return launcher.bundleIdentifier == rootID && launcher.bundleURL?.path == appRoot.path
+        }
         try phase("awaiting-captured-workspace")
         try wait("workspace-start",seconds:220) {
             if launcher.isTerminated { throw ProbeFailure.unavailable("launcher-exited") }

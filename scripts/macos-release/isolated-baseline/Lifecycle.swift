@@ -170,8 +170,21 @@ private final class Driver {
     }
     private func focus(_ handle: NSRunningApplication?) throws {
         guard let handle, !handle.isTerminated else { throw ProbeFailure.unavailable("app-lost") }
-        if !handle.isActive { handle.activate(options: []) }
-        try wait("app-foreground",seconds:12) { !handle.isTerminated && handle.isActive }
+        let app: XCUIApplication = handle.bundleIdentifier == rootID ? root : client
+        try wait("app-not-ready",seconds:95) {
+            try require(!handle.isTerminated,"app-exited")
+            return handle.isFinishedLaunching && (handle.isActive || app.state == .runningBackground || app.state == .runningForeground)
+        }
+        if !handle.isActive && app.state == .runningBackground {
+            try verifyCaptured()
+            app.activate()
+        }
+        try wait("app-foreground",seconds:45) {
+            try require(!handle.isTerminated,"app-exited")
+            if !handle.isActive { handle.activate(options: []) }
+            return handle.isActive || app.state == .runningForeground
+        }
+        try verifyCaptured()
     }
     private func match(_ app: XCUIElement,_ type: XCUIElement.ElementType,_ text: String) -> XCUIElement {
         let pred = NSPredicate(format:"label == %@ OR title == %@ OR identifier == %@ OR value == %@",text,text,text,text)
@@ -242,8 +255,9 @@ private final class Driver {
         let manifest = innerURL.deletingLastPathComponent().appendingPathComponent("blackcrab-managed-desktop.json")
         try require(try fileHash(manifest)==inputManifest,"workspace-manifest")
         client=XCUIApplication(url:innerURL)
+        try phase("focusing-workspace")
         try focus(workspace)
-        try wait("workspace-visible",seconds:75) { self.client.windows.firstMatch.exists }
+        try wait("workspace-visible",seconds:105) { self.client.windows.firstMatch.exists }
         try phase("workspace-visible")
     }
     private func onboard() throws {

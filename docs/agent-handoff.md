@@ -2,16 +2,20 @@
 
 ## Production release preparation — 2026-12-31 Pacific
 
-The owner requested production merge, builds and release. Worktree
-`/private/tmp/blackcrab-prod-050`, branch `release/0.5.0`, service upgrade
-`8835bd3`, version and notes `853d9d9ee505eb16cbdbdc3ca0e8251aff8d99fa`,
-then this documentation commit. Review the stack in order. [#377](https://github.com/BonJenn/blackcrab/pull/377)
-targets stage, [#378](https://github.com/BonJenn/blackcrab/pull/378) starts on
-#377, and the release PR starts on #378. Find it with
-`gh pr list --state all --head release/0.5.0`. Validate each base, final
-diff, reviews and checks. Integrate each into stage, retargeting its child
-to stage after the parent merges. Then promote stage through a main PR.
-Before integration, main `de2e52f` and stage `a9ab184` had matching trees.
+The owner requested a production desktop release and clarified that iOS
+can stay at 1.1.1. No iOS release is needed for this rollout. Keep the
+existing 1.1.1 (9) App Review submission and TestFlight distribution intact.
+No new iOS build number has been used. Future uploads must check Apple for
+a free build number, even when the marketing version stays the same.
+
+Worktree `/private/tmp/blackcrab-prod-050` on `release/0.5.0`.
+Service upgrades `8835bd3`, desktop version `853d9d9`, checkpoint `0e77e81`,
+then the desktop-only correction. [#377](https://github.com/BonJenn/blackcrab/pull/377)
+merged to stage as `8cdc01b8` with all 18 checks passing.
+[#378](https://github.com/BonJenn/blackcrab/pull/378) now targets stage.
+After validating and merging it, retarget [#379](https://github.com/BonJenn/blackcrab/pull/379)
+from feature/agent-crabs to stage. Check the final diff, reviews, base and CI
+for each PR before promoting the integrated tree to main.
 
 Desktop 0.5.0 supersedes the installed and published 0.4.10. The new
 installer tests start with the published 0.4.10 Windows and Linux packages.
@@ -28,17 +32,11 @@ for signed and notarized draft payloads, native lifecycle acceptance,
 installer checks and updater validation. Preserve the existing installation
 and service identity. Never reuse an old acceptance record.
 
-iOS 1.2.0 targets build 10. Apple listed 9 as the highest build and upload
-across all trains, with no pending upload, at 2026-12-31 23:58 UTC.
-Recheck immediately before archiving and uploading. Leave the existing
-1.1.1 (9) App Review submission intact. The internal group still includes
-the owner. Use the production main commit for the signed device archive.
-Verify version, build, all three targets, entitlements and signatures,
-then validate, upload and confirm processing and internal tester access.
-The previous build's signing certificate matched the expected fingerprint
-and expires 2027-09-25. Release preparation helpers and test logs are in
-`/private/tmp/blackcrab-release-050-plan` while present. The helpers have
-only been syntax checked. They require reviewed source and private inputs.
+Temporary release logs and the Mac build helper are in
+`/private/tmp/blackcrab-release-050-plan` while present. The local Mac has
+no second QA login. Use a disposable Mac GUI for lifecycle checks, since a
+HOME override still resolves the production account and launchd service.
+Keep the normal installation and active agents safe during testing.
 
 Local checks passed with pinned tools, including npm ci, Tauri compatibility,
 npm run check, frontend production build, 160 root tests, 337 Rust library
@@ -46,8 +44,9 @@ tests (15 ignored), four Linux installer harness tests, 44 release tests,
 mobile typecheck and 12 focused mobile tests. The initial shell needed
 `$HOME/.cargo/bin` on PATH. The full Rust suite exercised upgrade recognition.
 No local build, helper or QA app is running. No new release, tag, production
-install or upload yet. Complete native acceptance, normal Mac installation
-and owner TestFlight availability separately from parity validation.
+install or upload yet. Complete native acceptance, the desktop release and
+normal Mac installation separately from parity validation. The earlier
+TestFlight delivery remains unchanged.
 
 ## Agent crabs — 2026-12-31
 

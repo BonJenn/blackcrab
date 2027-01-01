@@ -1,13 +1,12 @@
-Continue the authorized production release in /private/tmp/blackcrab-prod-050
-on release/0.5.0. Read the production checkpoint in docs/agent-handoff.md
-first. Implementation 853d9d9 plus docs. Inspect #377, then #378, then the
-release PR, merging each validated change into stage before promoting to
-main. Verify desktop 0.5.0 and iOS 1.2.0. Recheck Apple build numbers and
-uploads before using candidate 10. Keep the existing 1.1.1 review intact.
-Release plan and test logs are under /private/tmp/blackcrab-release-050-plan.
-No local builds running. Complete native acceptance and delivery verification
-including the normal Mac installation and owner TestFlight access. Preserve
-the user's active data and sessions. Earlier checkpoints follow.
+Continue the production desktop 0.5.0 release in /private/tmp/blackcrab-prod-050
+on release/0.5.0. Read the production checkpoint in docs/agent-handoff.md.
+The owner clarified that an iOS build is optional. Keep iOS at 1.1.1 and
+leave build 9 and the existing App Review submission untouched. No iOS upload
+is planned. #377 merged to stage as 8cdc01b8. Validate and merge #378, then
+retarget #379 to stage, validate and integrate it before promoting to main.
+No local build is running. Complete isolated native acceptance, signed release
+verification and normal Mac installation. Preserve active user data and
+sessions. Earlier checkpoints follow.
 
 Continue agent crabs in /private/tmp/blackcrab-crabs-377 on feature/agent-crabs,
 implementation cb8375a plus this docs checkpoint. Read the top checkpoint in

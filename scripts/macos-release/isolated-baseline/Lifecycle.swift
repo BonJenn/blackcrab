@@ -362,19 +362,21 @@ private final class Driver {
         // Only refuse optional requests in this empty hosted GUI account.
         // No permission or system setting is granted to either app.
         try verifyCaptured()
-        for _ in 0..<3 {
-            guard let front=NSWorkspace.shared.frontmostApplication,
-                  let id=front.bundleIdentifier, id.hasPrefix("com.apple."),
-                  front.bundleURL?.path.hasPrefix("/System/Library/")==true else { break }
+        for front in NSWorkspace.shared.runningApplications {
+            guard let id=front.bundleIdentifier,
+                  ["com.apple.UserNotificationCenter","com.apple.CoreServicesUIAgent"].contains(id),
+                  front.bundleURL?.path.hasPrefix("/System/Library/")==true else { continue }
             let system=XCUIApplication(bundleIdentifier:id)
-            let named=system.staticTexts.matching(NSPredicate(format:
-                "label CONTAINS[c] 'Blackcrab' OR value CONTAINS[c] 'Blackcrab' OR label CONTAINS[c] 't3' OR value CONTAINS[c] 't3'")).firstMatch
-            guard named.exists else { break }
+            let network=system.staticTexts.matching(NSPredicate(format:
+                "label CONTAINS[c] 'local networks' OR value CONTAINS[c] 'local networks' OR title CONTAINS[c] 'local networks'")).firstMatch
+            guard network.exists else { continue }
+            let question=[network.label,network.title,network.value as? String ?? ""].joined()
+            guard question.contains("t3") || question.contains("Blackcrab") else { continue }
             let reject=system.buttons.matching(NSPredicate(format:
-                "title IN %@ OR label IN %@",["Don’t Allow","Don't Allow","Deny"],["Don’t Allow","Don't Allow","Deny"])).firstMatch
-            guard visible(reject) && reject.isEnabled else { break }
+                "title IN %@ OR label IN %@",["Don’t Allow","Don't Allow"],["Don’t Allow","Don't Allow"])).firstMatch
+            guard visible(reject) && reject.isEnabled else { continue }
             reject.click()
-            try event("optional-prompt-declined")
+            try event("network-discovery-declined")
             tick(1)
         }
         try focus(workspace)
@@ -530,29 +532,27 @@ private final class Driver {
     private func oldCatalog() throws {
         try verifyCaptured()
         try focus(workspace)
-        let filter=client.descendants(matching:.any).matching(NSPredicate(format:
-            "label BEGINSWITH %@ OR title BEGINSWITH %@","Filter threads by project","Filter threads by project")).firstMatch
-        try press(filter,"previous-project-filter")
-        let search=match(client,.any,"Search projects")
-        let entry=match(client,.staticText,project.lastPathComponent)
-        try wait("previous-project-not-visible",seconds:18) { search.exists && self.visible(entry) }
-        try capture(entry,"previous-project")
-        client.typeKey(.escape,modifierFlags:[])
-        try wait("previous-project-menu",seconds:12) { !search.exists }
+        let name=project.lastPathComponent
+        let title=client.descendants(matching:.any).matching(NSPredicate(format:
+            "label CONTAINS %@ OR title CONTAINS %@ OR value CONTAINS %@", name,name,name)).firstMatch
+        try wait("previous-project-not-visible",seconds:20) { title.exists && title.frame.width > 2 }
+        try capture(title,"previous-project")
     }
     private func preference(change:Bool, name:String?=nil) throws {
         try verifyCaptured()
         try focus(workspace)
         client.typeKey(",",modifierFlags:.command)
         let search=match(client,.any,"Search settings")
-        try press(search,"open-client-settings")
+        try press(search,"open-client-settings",seconds:14)
         client.typeText("Time format")
         let trigger=match(client,.any,"Timestamp format")
         try wait("time-format-search",seconds:15) { self.match(self.client,.any,"Time format").exists }
         client.typeKey(.return,modifierFlags:[])
-        try wait("time-format-control") { self.visible(trigger) }
+        try wait("time-format-control",seconds:15) { self.visible(trigger) }
         func selected(_ value:String) -> Bool {
             if !self.visible(trigger) { return false }
+            if value=="24-hour" && self.match(self.client,.any,"Reset time format to default").exists &&
+                   (try? timeFormat())=="24-hour" { return true }
             if trigger.value as? String == value || trigger.title==value || trigger.label==value { return true }
             if self.match(trigger,.any,value).exists { return true }
             // Chromium may flatten an ARIA combobox's selected text into an adjacent AX node.

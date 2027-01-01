@@ -6,7 +6,7 @@ umask 077
    ${RUNNER_OS:-} == macOS && ${RUNNER_ARCH:-} == ARM64 &&
    ${GITHUB_REPOSITORY:-} == BonJenn/blackcrab &&
    ${GITHUB_RUN_ID:-} =~ ^[0-9]+$ && ${GITHUB_RUN_ATTEMPT:-} =~ ^[0-9]+$ &&
-   ${BLACKCRAB_SOURCE_REVISION:-} == 5164088e712fa27021862ea71f623f7e5f14fa2d &&
+   ${BLACKCRAB_SOURCE_REVISION:-} == 5599af565df3b25fc3d2b259c45305fa4a1e6f63 &&
    ${BLACKCRAB_UPDATER_SHA256:-} =~ ^[a-f0-9]{64}$ &&
    "$HOME" == /Users/runner && "$(id -un)" == runner && "$(uname -m)" == arm64 &&
    ${RUNNER_TEMP:-} == /Users/runner/* && "$#" == 2 ]] || {

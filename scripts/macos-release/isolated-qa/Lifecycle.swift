@@ -102,7 +102,7 @@ private func directChild(_ child: NSRunningApplication, of app: NSRunningApplica
 private func sql(_ db: OpaquePointer, _ statement: String, path: String? = nil) throws -> [[String]] {
     var query: OpaquePointer?
     let status = sqlite3_prepare_v2(db,statement,-1,&query,nil)
-    guard status == SQLITE_OK, let query else { throw ProbeFailure.unavailable("prepare-readonly") }
+    guard status == SQLITE_OK, let query else { throw ProbeFailure.unavailable("prepare-readonly-\(sqlite3_extended_errcode(db))") }
     defer { sqlite3_finalize(query) }
     if let path {
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -118,14 +118,50 @@ private func sql(_ db: OpaquePointer, _ statement: String, path: String? = nil) 
         })
     }
 }
-private func projectDigest() throws -> String {
-    // Reopen in read-only mode after each transition, with SQLite WAL handling.
-    let path = userdata.appendingPathComponent("statev2.sqlite")
+private func projectDigest(closed: Bool = false) throws -> String {
+    let original = userdata.appendingPathComponent("statev2.sqlite")
+    let fm = FileManager.default
+    let scratch = URL(fileURLWithPath: "/private/tmp", isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
+    var path = original
+    var flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW
+    var copied = false
+    defer { if copied { try? fm.removeItem(at: scratch) } }
+    if closed {
+        // Only after quit and launchd removal. A read-only connection cannot
+        // recover a WAL that has lost its last writer. Let SQLite rebuild
+        // the transient index on an exact, private copy of the inert fixture.
+        try require(try pidForService() == nil, "unexpected-service")
+        try require(!fm.fileExists(atPath:serviceFile.path), "unexpected-unit")
+        try fm.createDirectory(at:scratch,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        copied = true
+        path = scratch.appendingPathComponent("statev2.sqlite")
+        var observed: [String:String] = [:]
+        func snapshot(_ copy: Bool) throws -> [String:String] {
+            var files: [String:String] = [:]
+            for suffix in ["","-wal","-journal"] {
+                let src = URL(fileURLWithPath:original.path+suffix)
+                if !suffix.isEmpty && !fm.fileExists(atPath:src.path) { continue }
+                let attr = try fm.attributesOfItem(atPath:src.path)
+                try require(attr[.type] as? FileAttributeType == .typeRegular, "catalog-type")
+                let data = try Data(contentsOf:src)
+                files[suffix] = digest(data)
+                if copy { try data.write(to:URL(fileURLWithPath:path.path+suffix),options:.withoutOverwriting) }
+            }
+            return files
+        }
+        observed = try snapshot(true)
+        try require(try snapshot(false) == observed, "catalog-still-changing")
+        flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW
+    }
     var handle: OpaquePointer?
-    let rc = sqlite3_open_v2(path.path,&handle,SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW,nil)
+    let rc = sqlite3_open_v2(path.path,&handle,flags,nil)
     defer { if let handle { sqlite3_close(handle) } }
-    guard rc == SQLITE_OK, let db = handle else { throw ProbeFailure.unavailable("read-only-database") }
+    guard rc == SQLITE_OK, let db = handle else { throw ProbeFailure.unavailable("read-database-\(rc)") }
     sqlite3_busy_timeout(db,800)
+    if closed {
+        try require(sqlite3_exec(db,"PRAGMA query_only = ON",nil,nil,nil) == SQLITE_OK, "snapshot-query-only")
+        try require(try sql(db,"PRAGMA quick_check(1)") == [["ok"]],"catalog-integrity")
+    }
     let rows = try sql(db,"SELECT project_id, title, workspace_root FROM projection_projects WHERE workspace_root = ? AND deleted_at IS NULL AND archived_at IS NULL LIMIT 2",path:project.path)
     guard rows.count == 1, !rows[0][0].isEmpty, rows[0][1] == project.lastPathComponent, rows[0][2] == project.path else { throw ProbeFailure.unavailable("project-identity") }
     for table in ["orchestration_v2_projection_runs", "orchestration_v2_projection_provider_turns"] {
@@ -138,7 +174,7 @@ private struct Snapshot: Equatable {
     var config: String
     var environment: String
     var catalog: String
-    init() throws {
+    init(closed: Bool = false) throws {
         let file = owner.appendingPathComponent("configuration.json")
         let body = try Data(contentsOf: file)
         let values = try JSONSerialization.jsonObject(with: body) as? [String:Any]
@@ -147,7 +183,7 @@ private struct Snapshot: Equatable {
         let id = try Data(contentsOf: userdata.appendingPathComponent("environment-id"))
         try require(!id.isEmpty,"missing-identity")
         environment = digest(id)
-        catalog = try projectDigest()
+        catalog = try projectDigest(closed: closed)
     }
     var proof: [String:String] {
         ["configurationSHA256":config,"identitySHA256":environment,"catalogSHA256":catalog,"providerTurns":"0","runs":"0"]
@@ -489,8 +525,8 @@ private final class Driver {
         } while ProcessInfo.processInfo.systemUptime < deadline
         return try Snapshot()
     }
-    private func checkSnapshot() throws -> Snapshot {
-        let next = try Snapshot()
+    private func checkSnapshot(closed: Bool = false) throws -> Snapshot {
+        let next = try Snapshot(closed: closed)
         try require(expected == next,"identity-or-project-changed")
         return next
     }
@@ -621,7 +657,7 @@ private final class Driver {
         try quit()
         try require(try pidForService()==nil,"service-reappeared")
         try require(!fm.fileExists(atPath:serviceFile.path),"plist-reappeared")
-        try observed("cleanup",try checkSnapshot().proof)
+        try observed("cleanup",try checkSnapshot(closed: true).proof)
     }
 }
 

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-EXPECTED = "5164088e712fa27021862ea71f623f7e5f14fa2d"
+EXPECTED = "5599af565df3b25fc3d2b259c45305fa4a1e6f63"
 HOST = "7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d"
 CHECKS = [
     "firstLaunch", "enableService", "openAndReuseDesktop", "quitPreservesHost",

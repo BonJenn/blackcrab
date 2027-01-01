@@ -10,14 +10,14 @@ concurrency:
 jobs:
   acceptance:
     if: github.repository == 'BonJenn/blackcrab' && github.actor == 'BonJenn' && github.ref == 'refs/heads/qa/desktop-0.4.11-isolated'
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     # A draft asset requires this scope. Only the read-only download step uses gh.
     permissions:
       contents: write
     env:
-      BLACKCRAB_SOURCE_REVISION: 5164088e712fa27021862ea71f623f7e5f14fa2d
-      BLACKCRAB_UPDATER_SHA256: '61b3fa00cec2c22796ff602f5e9ad3cd6714c1b45dff0b05819439c380a7efed'
+      BLACKCRAB_SOURCE_REVISION: 5599af565df3b25fc3d2b259c45305fa4a1e6f63
+      BLACKCRAB_UPDATER_SHA256: '76ee50d3e0f5f60d25ee90e8e2f7a0aa62dcf30aa9f0173a66a382cf3c15cfb8'
       BLACKCRAB_DESKTOP_MANIFEST_SHA256: 'becccedf60e5d155229844ad7967eac4c640f570bffa66d0ee08fba6227070ef'
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
     steps:
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = arm64
           test "$(id -un)" = runner
-          readout=$(gh api "repos/$GITHUB_REPOSITORY/releases/506078302")
+          readout=$(gh api "repos/$GITHUB_REPOSITORY/releases/506175643")
           jq -e --arg sha "$BLACKCRAB_SOURCE_REVISION" --arg expected "sha256:$BLACKCRAB_UPDATER_SHA256" '
             .draft and .tag_name=="v0.4.11" and .target_commitish==$sha and
             ([.assets[] | select(.name=="Blackcrab_aarch64.app.tar.gz" and .state=="uploaded" and .digest==$expected)]|length==1)

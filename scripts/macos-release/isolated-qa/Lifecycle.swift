@@ -161,6 +161,17 @@ private final class Driver {
             if try condition() { return }
             tick()
         } while ProcessInfo.processInfo.systemUptime < deadline
+        // A failure can show which stage of the clean QA wizard was active.
+        // Never record other applications or the service manager.
+        if let client, let workspace, workspace.isActive && !workspace.isTerminated,
+           launcher?.isTerminated == false, client.windows.firstMatch.exists,
+           ["onboarding","add-project","local-folder","local-picker","folder-input","missing-live-project",
+            "no-live-machine","open-mission-control","live-destination","previous-project-filter",
+            "previous-project-not-visible","open-client-settings","time-format-search","time-format-control",
+            "initial-time-format","timestamp-not-selected","select-24-hour","timestamp-not-saved"].contains(label) {
+            try verifyCaptured()
+            try? capture(client.windows.firstMatch,"failure-"+label)
+        }
         throw ProbeFailure.unavailable(label)
     }
     private func capture(_ target: XCUIElement, _ name: String) throws {
@@ -349,11 +360,28 @@ private final class Driver {
     }
     private func addProject() throws -> Snapshot {
         try phase("adding-inert-project")
-        try press(button(client,"Add project"),"add-project")
-        try press(match(client,.any,"Local folder"),"local-folder")
+        let add=button(client,"Add project")
+        let later=button(client,"Not now")
+        tick(3)
+        if visible(later) { try press(later,"defer-connect"); tick(1) }
+        try press(add,"add-project")
+        let folder=client.descendants(matching:.any).matching(NSPredicate(format:
+            "label BEGINSWITH %@ OR title BEGINSWITH %@ OR value BEGINSWITH %@",
+            "Local folder","Local folder","Local folder")).firstMatch
         let drives = match(client,.any,"External drives")
         let initial = match(client,.any,"~/")
-        try wait("local-picker") { drives.exists || initial.exists }
+        var dismissed=false
+        try wait("local-folder",seconds:25) {
+            if self.visible(later) && !dismissed {
+                dismissed=true
+                later.click()
+                self.tick(1)
+                if !folder.exists && !drives.exists { try self.press(add,"retry-add") }
+            }
+            return self.visible(folder) || drives.exists || initial.exists
+        }
+        if !drives.exists && !initial.exists { try press(folder,"choose-local-folder") }
+        try wait("local-picker",seconds:20) { drives.exists || initial.exists }
         try require(workspace?.isActive == true,"picker-focus")
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()

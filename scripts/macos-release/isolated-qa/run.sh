@@ -32,6 +32,19 @@ codesign --verify -R='anchor apple generic and identifier "com.bonjenn.blackcrab
 spctl --assess --type execute "$1"
 [[ $(plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist") == 0.4.11 &&
    $(plutil -extract CFBundleVersion raw "$1/Contents/Info.plist") == 0.4.11 ]]
+step=launcher-loader
+# This invalid command must be rejected before Tauri, database or service setup.
+# The CLI needs the same runtime libraries as the GUI.
+if env -i HOME="$HOME" PATH=/usr/bin:/bin "$1/Contents/MacOS/blackcrab" __blackcrab-service-issuer-loader-test >"$work/loader.private" 2>&1; then
+  exit 1
+else
+  code=$?
+fi
+if [[ $code != 64 ]] || ! grep -Fxq 'Background service issuer arguments are invalid' "$work/loader.private"; then
+   echo "The launcher failed before argument validation, exit $code."
+   grep -E 'Library not loaded:|Reason: .*LC_RPATH|Symbol not found:' "$work/loader.private" |cut -c1-160 || true
+   exit 1
+fi
 step=install
 mkdir -p "$HOME/Applications"
 test ! -L "$HOME/Applications"

@@ -58,6 +58,10 @@ fn build_live() {
     for path in info["paths"]["runtimeLibraryPaths"].as_array().unwrap() {
         println!("cargo:rustc-link-search=native={}", path.as_str().unwrap());
     }
+    // rustc drives the final link, so swiftc's runtime search path is not
+    // inherited. dyld needs it for @rpath/libswift_Concurrency.dylib on
+    // launches outside Xcode or Cargo. Never embed an SDK or build path.
+    println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=BlackcrabLive");
 }

@@ -161,6 +161,10 @@ jobs:
           swiftc src-tauri/live/*.swift packages/live/ios/LiveWire.swift src-tauri/tests/LiveTests.swift -o "$RUNNER_TEMP/live-tests"
           "$RUNNER_TEMP/live-tests"
           xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios18.0-simulator -typecheck packages/live/ios/Live{Wire,Remote}.swift
+      - name: Check macOS launcher outside Cargo
+        run: |
+          cargo build --locked --manifest-path src-tauri/Cargo.toml --bin blackcrab
+          bash scripts/macos-release/check-launcher.sh src-tauri/target/debug/blackcrab
       - name: Mac installer transaction and signature rejection tests
         working-directory: src-tauri
         run: cargo test --locked --lib macos_updater

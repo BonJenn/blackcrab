@@ -348,7 +348,12 @@ private final class Driver {
         let fm=FileManager.default
         let permit = URL(fileURLWithPath:inputPermit)
         try require(NSUserName()=="runner","unexpected-login")
-        try require(NSHomeDirectory()==home.path,"unexpected-home")
+        // XCTest may give its UI driver a private HOME. Verify the actual
+        // GUI account using the same UID lookup as the signed launcher.
+        guard let account=getpwuid(getuid()), let nativeHome=account.pointee.pw_dir,
+              String(cString:nativeHome)==home.path, getuid()==geteuid() else {
+            throw ProbeFailure.unavailable("unexpected-native-home")
+        }
         try require(getuid() != 0,"unexpected-uid")
         try require(inputProof.hasPrefix("/Users/runner/") && record.lastPathComponent=="blackcrab-proof","proof-location")
         try require(permit.deletingLastPathComponent().deletingLastPathComponent().path==record.deletingLastPathComponent().path,"proof-owner")

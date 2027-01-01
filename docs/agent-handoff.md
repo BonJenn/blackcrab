@@ -1,5 +1,37 @@
 # Blackcrab parity and release handoff
 
+## Mission Control — 2026-12-31
+
+The owner requested the five top recommendations from the Orca comparison.
+Worktree `/private/tmp/blackcrab-mission-375`, branch `feature/mission-control`,
+implementation `896490a3392be2b9c26b40bad374433bd211e84c`, base `stage`
+at `a9ab1843f607e8a3f05cb69b687b4654416d2241`. The next commit records
+this checkpoint only. See [Mission Control](mission-control.md) for use,
+limitations and browser test setup. Find the PR with
+`gh pr list --state all --head feature/mission-control`. Check the final
+diff, current base, CI and reviews before merging to stage.
+
+The authenticated 402-record production desktop graph built an ad hoc
+Apple silicon workspace, version 0.4.10. Temporary artifact
+`/private/tmp/bc375-build/mission-control`, manifest SHA-256
+`ef949e2b398573aacc25557832ab1eab465a9f5a2baf2a821edc8485f6dfd46f`.
+An initial packaging attempt missed payloads outside source-patches.
+The final payloads are under patches/mission and the package inventory
+and strict signature passed. Keep the existing launcher and provider
+sessions intact. This workspace needs its launcher and service. No
+release, installed replacement or TestFlight upload. No local build running.
+
+Desktop and web types passed. Root build and 160 tests, 169 desktop and
+identity tests, 80 host tests (the opt-in graph then passed separately),
+55 isolated provider manager tests and six scoped Chromium scenarios
+passed. The Chromium fixture needs the production stylesheet for modal
+hit testing. The public GitHub reader returned issues. Authenticated
+GitHub, Linear and Jira, real provider activity, installed app and native
+device behavior are unverified. Mobile types, 203 tests (one skipped),
+100 activation tests, 42 experience tests and consumer verification passed.
+Full parity, current Mac installation and accessible iOS TestFlight
+delivery remain separate acceptance gates.
+
 ## Blackcrab Live preview — 2026-12-23
 
 User requested a Skydive-style feature. Worktree `/private/tmp/blackcrab-live-mac`,

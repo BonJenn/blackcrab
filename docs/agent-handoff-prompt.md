@@ -1,3 +1,12 @@
+Continue the Mission Control stage PR in /private/tmp/blackcrab-mission-375
+on feature/mission-control, implementation 896490a with a docs-only follow-up.
+Read the 2026-12-31 checkpoint and docs/mission-control.md. Check the PR,
+base, reviews and CI before merging. No local build running. The validated
+Apple silicon workspace in /private/tmp/bc375-build/mission-control needs
+its outer launcher. It has not been installed or released. Mobile tests passed
+with one skip. Native acceptance, current Mac installation and processed iOS
+TestFlight availability remain separate. Prior checkpoints follow.
+
 Continue Blackcrab Live in /private/tmp/blackcrab-live-mac on feature/blackcrab-live.
 Read the 2026-12-23 checkpoint in docs/agent-handoff.md and docs/blackcrab-live.md.
 Implementation 0d656c7, then docs only. Check the stage PR, reviews and CI.

@@ -1,0 +1,13 @@
+--- a/apps/desktop/src/preload.ts
++++ b/apps/desktop/src/preload.ts
+@@ -31,6 +31,10 @@
+ }
+ 
+ exposeClerkBridge({ passkeys: true });
++
++contextBridge.exposeInMainWorld("blackcrabIssues", (request: unknown) =>
++  ipcRenderer.invoke("blackcrab:issues:list", request),
++);
+ 
+ // Runs before any app script reads localStorage. See DesktopLegacyLocalStorage.
+ try {

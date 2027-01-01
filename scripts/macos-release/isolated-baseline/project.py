@@ -52,7 +52,12 @@ def project(root):
     appID = target("Anchor","application",sources(anchor),app,[])
     proxy = entry("PBXContainerItemProxy",containerPortal=project,proxyType=1,remoteGlobalIDString=appID,remoteInfo="Anchor")
     dep = entry("PBXTargetDependency",target=appID,targetProxy=proxy)
+    # The local test target needs its own writable temporary evidence directory
+    # and must inspect this disposable login's real launchd session.
+    # This setting belongs only to our ad hoc test target, never the product.
+    (root/"Driver.entitlements").write_bytes(plistlib.dumps({"com.apple.security.app-sandbox":False}))
     testID = target("Smoke","bundle.ui-testing",sources(source,config),test,[dep],TEST_TARGET_NAME="Anchor",
+                    CODE_SIGN_ENTITLEMENTS="Driver.entitlements",
                     LD_RUNPATH_SEARCH_PATHS=["$(inherited)","@executable_path/../Frameworks","@loader_path/../Frameworks"])
     defaults = settings(SDKROOT="macosx",MACOSX_DEPLOYMENT_TARGET="14.0",SWIFT_VERSION="5.0",
                         SWIFT_OPTIMIZATION_LEVEL="-Onone",CLANG_ENABLE_MODULES="YES",SWIFT_STRICT_CONCURRENCY="minimal",

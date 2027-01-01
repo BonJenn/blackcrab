@@ -1,0 +1,57 @@
+name: "Desktop 0.4.10 previous installer UI preflight"
+on:
+  push:
+    branches: ["qa/desktop-0.4.11-isolated"]
+    paths: ["scripts/macos-release/isolated-baseline/**", ".github/workflows/desktop-0411-baseline.yml"]
+permissions: {}
+concurrency:
+  group: desktop-0411-mac-baseline
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.repository == 'BonJenn/blackcrab' && github.actor == 'BonJenn' && github.ref == 'refs/heads/qa/desktop-0.4.11-isolated'
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      BLACKCRAB_SOURCE_REVISION: 04be3e0ab732614e260e833c5f62788d5aaee051
+      BLACKCRAB_UPDATER_SHA256: 'f92694fe94096c380d605a356deba314213492887abe6fc413135d317ebc5eda'
+      BLACKCRAB_DESKTOP_MANIFEST_SHA256: 'c074f9f3f4817a07f66c50b93eaf21a810b61b2cf45002f2f8c0dc637e220cb3'
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/macos-release/isolated-baseline
+      - name: Fetch the previous public desktop for UI preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/verified"
+          cd "$RUNNER_TEMP/verified"
+          curl -fsSL --retry 2 -O https://github.com/BonJenn/blackcrab/releases/download/v0.4.10/Blackcrab_aarch64.app.tar.gz
+      - name: Verify and unpack the pinned updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/verified"
+          echo "$BLACKCRAB_UPDATER_SHA256  Blackcrab_aarch64.app.tar.gz" | shasum -a 256 -c -
+          tar -xzf Blackcrab_aarch64.app.tar.gz
+          test -d Blackcrab.app
+      - name: Preflight the old installer on an empty GUI runner
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          cd scripts/macos-release/isolated-baseline
+          bash run.sh "$RUNNER_TEMP/verified/Blackcrab.app" "$RUNNER_TEMP/blackcrab-proof"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: native-baseline-proof-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/blackcrab-proof/
+          if-no-files-found: error
+          retention-days: 3

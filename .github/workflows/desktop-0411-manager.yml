@@ -1,0 +1,52 @@
+name: Isolated Mac service manager compatibility
+on:
+  push:
+    branches: ["qa/desktop-0.4.11-isolated"]
+    paths: [".github/workflows/desktop-0411-manager.yml"]
+permissions: {}
+jobs:
+  probe:
+    if: github.repository == 'BonJenn/blackcrab' && github.actor == 'BonJenn'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-15, macos-26]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 7
+    steps:
+      - name: Check bootout options on an owned inert LaunchAgent
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted && test "$(id -un)" = runner
+          test "$(stat -f %Su /dev/console)" = runner
+          sw_vers -productVersion
+          /bin/launchctl help bootout 2>&1 | tr -d '\000' | head -6 || true
+          label="dev.blackcrab.qa.temporary.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          root="gui/$(id -u)"
+          target="$root/$label"
+          plist="$RUNNER_TEMP/$label.plist"
+          if /bin/launchctl print "$target" >/dev/null 2>&1; then exit 64; fi
+          cat > "$plist" <<XML
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+          <key>Label</key><string>$label</string>
+          <key>ProgramArguments</key><array><string>/bin/sleep</string><string>90</string></array>
+          <key>RunAtLoad</key><true/>
+          </dict></plist>
+          XML
+          /bin/launchctl bootstrap "$root" "$plist"
+          /bin/launchctl print "$target" > /dev/null
+          rc=0
+          /bin/launchctl bootout --wait "$target" || rc=$?
+          echo "bootout_with_wait_status=$rc"
+          if (( rc != 0 )); then
+            /bin/launchctl print "$target" > /dev/null
+            /bin/launchctl bootout "$target"
+            echo "bootout_without_wait_status=0"
+          fi
+          for ((i=0;i<100;i++)); do
+            if ! /bin/launchctl print "$target" > /dev/null 2>&1; then echo "registration removed"; exit 0; fi
+            sleep 0.1
+          done
+          exit 1

@@ -134,7 +134,7 @@ def prepare(work, proof, app, staged, source):
         attempt=e["GITHUB_RUN_ATTEMPT"]),indent=2))
     require(re.fullmatch(r"/Users/runner/[a-zA-Z0-9._/-]+",str(proof)),"Unexpected proof path")
     nonce=os.urandom(6).hex()
-    folder=RUNNER/("CrabQA-"+nonce)
+    folder=RUNNER/("Bay"+nonce[:4])
     folder.mkdir(mode=0o700)
     subprocess.run(["/usr/bin/git","init","--quiet",str(folder)],check=True)
     permit=work/"permit"

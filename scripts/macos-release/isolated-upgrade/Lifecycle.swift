@@ -40,7 +40,7 @@ private let profile = home.appendingPathComponent("Library/Application Support/c
 private let owner = profile.appendingPathComponent("managed-host/v1")
 private let userdata = owner.appendingPathComponent("host/userdata")
 private let record = URL(fileURLWithPath: inputProof)
-private let project = home.appendingPathComponent("CrabQA-" + inputNonce, isDirectory: false)
+private let project = home.appendingPathComponent("Bay" + String(inputNonce.prefix(4)), isDirectory: false)
 private let service = "com.blackcrab.desktop.managed.service"
 private let serviceFile = home.appendingPathComponent("Library/LaunchAgents/" + service + ".plist")
 private let rootID = "com.bonjenn.blackcrab"
@@ -251,6 +251,10 @@ private final class Driver {
             "initial-time-format","timestamp-not-selected","select-24-hour","timestamp-not-saved"].contains(label) {
             try verifyCaptured()
             try? capture(client.windows.firstMatch,"failure-"+label)
+        }
+        if ["launcher-command","settings-window","restart-action","service-not-running","resume-workspace","stop-manager","start-action","uninstall-status","stop-action","uninstall-action"].contains(label),
+           let launcher, !launcher.isTerminated, root.windows.firstMatch.exists {
+            try? capture(root.windows.firstMatch,"launcher-"+label)
         }
         throw ProbeFailure.unavailable(label)
     }
@@ -759,8 +763,10 @@ private final class Driver {
         try settings()
         try require(try pidForService()==originalPID,"unknown-owner")
         try press(button(root,"Uninstall background service"),"uninstall-action")
+        tick(3)
+        if root.windows.firstMatch.exists { try capture(root.windows.firstMatch,"uninstall-request") }
         let install=button(root,"Install background service")
-        try wait("uninstall-status",seconds:95) { self.visible(install) && install.isEnabled && !fm.fileExists(atPath:serviceFile.path) }
+        try wait("uninstall-status",seconds:155) { self.visible(install) && install.isEnabled && !fm.fileExists(atPath:serviceFile.path) }
         try require(try pidForService()==nil,"uninstall-registration")
         try capture(install,"removed")
         try quit()

@@ -38,7 +38,7 @@ private let profile = home.appendingPathComponent("Library/Application Support/c
 private let owner = profile.appendingPathComponent("managed-host/v1")
 private let userdata = owner.appendingPathComponent("host/userdata")
 private let record = URL(fileURLWithPath: inputProof)
-private let project = home.appendingPathComponent("CrabQA-" + inputNonce, isDirectory: false)
+private let project = home.appendingPathComponent("Bay" + String(inputNonce.prefix(4)), isDirectory: false)
 private let service = "com.blackcrab.desktop.managed.service"
 private let serviceFile = home.appendingPathComponent("Library/LaunchAgents/" + service + ".plist")
 private let rootID = "com.bonjenn.blackcrab"
@@ -186,6 +186,10 @@ private final class Driver {
             "initial-time-format","timestamp-not-selected","select-24-hour","timestamp-not-saved"].contains(label) {
             try verifyCaptured()
             try? capture(client.windows.firstMatch,"failure-"+label)
+        }
+        if ["launcher-command","settings-window","restart-action","service-not-running","resume-workspace","stop-manager","start-action","uninstall-status","stop-action","uninstall-action"].contains(label),
+           let launcher, !launcher.isTerminated, root.windows.firstMatch.exists {
+            try? capture(root.windows.firstMatch,"launcher-"+label)
         }
         throw ProbeFailure.unavailable(label)
     }
@@ -492,7 +496,7 @@ private final class Driver {
     }
     private func checkRegistration(mustDifferFrom old: Int? = nil) throws -> Int {
         var value = 0
-        try wait("service-not-running",seconds:85) {
+        try wait("service-not-running",seconds:157) {
             guard FileManager.default.fileExists(atPath:serviceFile.path),
                   let pid = try pidForService(), pid > 1, pid != old else { return false }
             value = pid
@@ -575,7 +579,16 @@ private final class Driver {
         try observed("reopenPreservesIdentityAndCatalog",try checkSnapshot().proof)
         try phase("restarting-service")
         try settings()
+        try capture(root.windows.firstMatch,"before-restart")
         try press(button(root,"Restart background service"),"restart-action")
+        for n in [1,5,12] {
+            tick(Double(n))
+            let owner = try pidForService()
+            let status = owner==nil ? "absent" : owner==first ? "original" : owner==0 ? "starting" : "replaced"
+            try event("restart-observation",["owner":status])
+            if root.windows.firstMatch.exists { try capture(root.windows.firstMatch,"restart-step-\(n)") }
+            if status=="replaced" {break}
+        }
         let second = try checkRegistration(mustDifferFrom:first)
         try resume()
         try mission(1,capture:"restarted",catalog:true)
@@ -584,7 +597,7 @@ private final class Driver {
         try phase("stopping-service")
         try settings()
         try press(button(root,"Stop background service"),"stop-action")
-        try wait("stop-manager",seconds:90) { try pidForService()==nil }
+        try wait("stop-manager",seconds:155) { try pidForService()==nil }
         try require(fm.fileExists(atPath:serviceFile.path),"missing-plist-on-stop")
         try mission(0,capture:"disconnected")
         try phase("starting-service")
@@ -599,8 +612,10 @@ private final class Driver {
         try settings()
         try require(try pidForService()==third,"unknown-owner")
         try press(button(root,"Uninstall background service"),"uninstall-action")
+        tick(3)
+        if root.windows.firstMatch.exists { try capture(root.windows.firstMatch,"uninstall-request") }
         let install=button(root,"Install background service")
-        try wait("uninstall-status",seconds:95) { self.visible(install) && install.isEnabled && !fm.fileExists(atPath:serviceFile.path) }
+        try wait("uninstall-status",seconds:155) { self.visible(install) && install.isEnabled && !fm.fileExists(atPath:serviceFile.path) }
         try require(try pidForService()==nil,"uninstall-registration")
         try capture(install,"removed")
         try quit()

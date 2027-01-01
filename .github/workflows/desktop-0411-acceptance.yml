@@ -1,0 +1,66 @@
+name: "Desktop 0.4.11 isolated Mac acceptance"
+on:
+  push:
+    branches: ["qa/desktop-0.4.11-isolated"]
+    paths: ["scripts/macos-release/isolated-qa/**", ".github/workflows/desktop-0411-acceptance.yml"]
+permissions: {}
+concurrency:
+  group: desktop-0411-mac-acceptance
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.repository == 'BonJenn/blackcrab' && github.actor == 'BonJenn' && github.ref == 'refs/heads/qa/desktop-0.4.11-isolated'
+    runs-on: macos-15
+    timeout-minutes: 30
+    # A draft asset requires this scope. Only the read-only download step uses gh.
+    permissions:
+      contents: write
+    env:
+      BLACKCRAB_SOURCE_REVISION: b923d5b507642be212bb08faca7023869fc94e4f
+      BLACKCRAB_UPDATER_SHA256: 'b6bb85b133ad14fdfb092dd9a06f45e9201b066f65a8cf6168e1f14188a2bea9'
+      BLACKCRAB_DESKTOP_MANIFEST_SHA256: 'becccedf60e5d155229844ad7967eac4c640f570bffa66d0ee08fba6227070ef'
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/macos-release/isolated-qa
+      - name: Download only the verified signed Mac archive from the private draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(id -un)" = runner
+          readout=$(gh api "repos/$GITHUB_REPOSITORY/releases/506038163")
+          jq -e --arg sha "$BLACKCRAB_SOURCE_REVISION" --arg expected "sha256:$BLACKCRAB_UPDATER_SHA256" '
+            .draft and .tag_name=="v0.4.11" and .target_commitish==$sha and
+            ([.assets[] | select(.name=="Blackcrab_aarch64.app.tar.gz" and .state=="uploaded" and .digest==$expected)]|length==1)
+          ' <<<"$readout" >/dev/null
+          mkdir -m 700 "$RUNNER_TEMP/verified"
+          gh release download v0.4.11 --repo "$GITHUB_REPOSITORY" --pattern Blackcrab_aarch64.app.tar.gz --dir "$RUNNER_TEMP/verified"
+      - name: Verify and unpack the pinned updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/verified"
+          echo "$BLACKCRAB_UPDATER_SHA256  Blackcrab_aarch64.app.tar.gz" | shasum -a 256 -c -
+          tar -xzf Blackcrab_aarch64.app.tar.gz
+          test -d Blackcrab.app
+      - name: Run the eight signed application lifecycle checks on the disposable desktop
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          cd scripts/macos-release/isolated-qa
+          bash run.sh "$RUNNER_TEMP/verified/Blackcrab.app" "$RUNNER_TEMP/blackcrab-proof"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: native-mac-proof-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/blackcrab-proof/
+          if-no-files-found: error
+          retention-days: 3

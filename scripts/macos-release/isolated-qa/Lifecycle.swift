@@ -1,0 +1,506 @@
+import AppKit
+import ApplicationServices
+import CryptoKit
+import Darwin
+import Foundation
+import SQLite3
+import XCTest
+
+private enum ProbeFailure: Error { case unavailable(String) }
+private func require(_ condition: Bool, _ code: String) throws {
+    if !condition { throw ProbeFailure.unavailable(code) }
+}
+private func digest(_ bytes: Data) -> String {
+    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+}
+private func fileHash(_ file: URL) throws -> String {
+    digest(try Data(contentsOf: file, options: .mappedIfSafe))
+}
+private let home = URL(fileURLWithPath: "/Users/runner", isDirectory: true)
+private let appRoot = home.appendingPathComponent("Applications/Blackcrab.app")
+private let innerURL = URL(fileURLWithPath: inputDesktop)
+private let profile = home.appendingPathComponent("Library/Application Support/com.bonjenn.blackcrab")
+private let owner = profile.appendingPathComponent("managed-host/v1")
+private let userdata = owner.appendingPathComponent("host/userdata")
+private let record = URL(fileURLWithPath: inputProof)
+private let project = home.appendingPathComponent("CrabQA-" + inputNonce, isDirectory: false)
+private let service = "com.blackcrab.desktop.managed.service"
+private let serviceFile = home.appendingPathComponent("Library/LaunchAgents/" + service + ".plist")
+private let rootID = "com.bonjenn.blackcrab"
+private let clientID = "com.blackcrab.desktop.managed"
+private let evidence = record.appendingPathComponent("events.ndjson")
+
+// Never copy a user's files, a session token, an AX hierarchy or raw launchd output into evidence.
+private func event(_ phase: String, _ fields: [String:String] = [:]) throws {
+    var note = fields
+    note["at"] = ISO8601DateFormatter().string(from: Date())
+    note["phase"] = phase
+    var bytes = try JSONSerialization.data(withJSONObject: note, options: .sortedKeys)
+    bytes.append(10)
+    let file = try FileHandle(forWritingTo: evidence)
+    defer { try? file.close() }
+    _ = try file.seekToEnd()
+    try file.write(contentsOf: bytes)
+}
+private func observed(_ name: String, _ fields: [String:String] = [:]) throws {
+    var entry = fields
+    entry["check"] = name
+    entry["result"] = "observed"
+    try event("lifecycle", entry)
+}
+private func traceCount() -> Int {
+    guard let trace = try? String(contentsOf: userdata.appendingPathComponent("logs/server.trace.ndjson"), encoding: .utf8) else { return 0 }
+    return trace.split(separator: "\n").filter {
+        $0.contains("/api/orchestration/shell") && $0.contains("\"http.response.status_code\":200")
+    }.count
+}
+private func pidForService() throws -> Int? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    process.arguments = ["print", "gui/\(getuid())/" + service]
+    process.environment = ["PATH":"/usr/bin:/bin", "LANG":"C"]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+    try process.run()
+    let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    let text = String(decoding: bytes, as: UTF8.self)
+    if process.terminationStatus != 0 {
+        try require(text.contains("Could not find service") || text.contains("Could not find specified service"), "manager-query")
+        return nil
+    }
+    try require(text.contains(serviceFile.path), "manager-path")
+    for line in text.split(separator: "\n") {
+        let field = line.trimmingCharacters(in:.whitespaces)
+        if field.hasPrefix("pid = "), let number = Int(field.dropFirst(6)), number > 1 { return number }
+    }
+    // Registered but starting. Separate from not registered.
+    return 0
+}
+private func directChild(_ child: NSRunningApplication, of app: NSRunningApplication) -> Bool {
+    var info = proc_bsdinfo()
+    let length = Int32(MemoryLayout<proc_bsdinfo>.stride)
+    guard proc_pidinfo(child.processIdentifier, PROC_PIDTBSDINFO, 0, &info, length) == length else { return false }
+    return info.pbi_uid == getuid() && info.pbi_ppid == UInt32(app.processIdentifier)
+}
+private func sql(_ db: OpaquePointer, _ statement: String, path: String? = nil) throws -> [[String]] {
+    var query: OpaquePointer?
+    let status = sqlite3_prepare_v2(db,statement,-1,&query,nil)
+    guard status == SQLITE_OK, let query else { throw ProbeFailure.unavailable("prepare-readonly") }
+    defer { sqlite3_finalize(query) }
+    if let path {
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        try require(sqlite3_bind_text(query,1,path,-1,transient) == SQLITE_OK,"bind-project")
+    }
+    var rows: [[String]] = []
+    while true {
+        let rc = sqlite3_step(query)
+        if rc == SQLITE_DONE { return rows }
+        try require(rc == SQLITE_ROW && rows.count < 2, "read-only-query")
+        rows.append((0..<sqlite3_column_count(query)).map { i in
+            sqlite3_column_text(query,i).map { String(cString:$0) } ?? ""
+        })
+    }
+}
+private func projectDigest() throws -> String {
+    // Reopen in read-only mode after each transition, with SQLite WAL handling.
+    let path = userdata.appendingPathComponent("statev2.sqlite")
+    var handle: OpaquePointer?
+    let rc = sqlite3_open_v2(path.path,&handle,SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW,nil)
+    defer { if let handle { sqlite3_close(handle) } }
+    guard rc == SQLITE_OK, let db = handle else { throw ProbeFailure.unavailable("read-only-database") }
+    sqlite3_busy_timeout(db,800)
+    let rows = try sql(db,"SELECT project_id, title, workspace_root FROM projection_projects WHERE workspace_root = ? AND deleted_at IS NULL AND archived_at IS NULL LIMIT 2",path:project.path)
+    guard rows.count == 1, !rows[0][0].isEmpty, rows[0][1] == project.lastPathComponent, rows[0][2] == project.path else { throw ProbeFailure.unavailable("project-identity") }
+    for table in ["orchestration_v2_projection_runs", "orchestration_v2_projection_provider_turns"] {
+        try require(try sql(db,"SELECT COUNT(*) FROM " + table) == [["0"]],"provider-activity")
+    }
+    return digest(Data(rows[0].joined(separator:"\n").utf8))
+}
+
+private struct Snapshot: Equatable {
+    var config: String
+    var environment: String
+    var catalog: String
+    init() throws {
+        let file = owner.appendingPathComponent("configuration.json")
+        let body = try Data(contentsOf: file)
+        let values = try JSONSerialization.jsonObject(with: body) as? [String:Any]
+        try require((values?["manifestDigest"] as? String) == inputHost, "installed-host")
+        config = digest(body)
+        let id = try Data(contentsOf: userdata.appendingPathComponent("environment-id"))
+        try require(!id.isEmpty,"missing-identity")
+        environment = digest(id)
+        catalog = try projectDigest()
+    }
+    var proof: [String:String] {
+        ["configurationSHA256":config,"identitySHA256":environment,"catalogSHA256":catalog,"providerTurns":"0","runs":"0"]
+    }
+}
+
+@MainActor
+private final class Driver {
+    var launcher: NSRunningApplication?
+    var workspace: NSRunningApplication?
+    var root = XCUIApplication(url: appRoot)
+    var client: XCUIApplication!
+    var expected: Snapshot?
+    var currentPhase = "preflight"
+    private var notifications: [NSRunningApplication] = []
+    private func phase(_ name: String) throws {
+        currentPhase = name
+        try event(name)
+    }
+    private func tick(_ seconds: Double = 0.4) {
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:seconds))
+    }
+    private func wait(_ label: String, seconds: Double = 60, condition: () throws -> Bool) throws {
+        let deadline = ProcessInfo.processInfo.systemUptime + seconds
+        repeat {
+            if try condition() { return }
+            tick()
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        throw ProbeFailure.unavailable(label)
+    }
+    private func capture(_ target: XCUIElement, _ name: String) throws {
+        try require(target.exists && target.frame.width > 2 && target.frame.height > 2,"capture-geometry")
+        let image = target.screenshot()
+        try require(image.pngRepresentation.count > 120,"capture-failed")
+        try image.pngRepresentation.write(to:record.appendingPathComponent(name+".png"),options:.withoutOverwriting)
+    }
+    private func focus(_ handle: NSRunningApplication?) throws {
+        guard let handle, !handle.isTerminated else { throw ProbeFailure.unavailable("app-lost") }
+        let app: XCUIApplication = handle.bundleIdentifier == rootID ? root : client
+        try wait("app-not-ready",seconds:95) {
+            try require(!handle.isTerminated,"app-exited")
+            return handle.isFinishedLaunching && (handle.isActive || app.state == .runningBackground || app.state == .runningForeground)
+        }
+        if !handle.isActive && app.state == .runningBackground {
+            try verifyCaptured()
+            app.activate()
+        }
+        try wait("app-foreground",seconds:45) {
+            try require(!handle.isTerminated,"app-exited")
+            if !handle.isActive { handle.activate(options: []) }
+            return handle.isActive || app.state == .runningForeground
+        }
+        try verifyCaptured()
+    }
+    private func match(_ app: XCUIElement,_ type: XCUIElement.ElementType,_ text: String) -> XCUIElement {
+        let pred = NSPredicate(format:"label == %@ OR title == %@ OR identifier == %@ OR value == %@",text,text,text,text)
+        return app.descendants(matching:type).matching(pred).firstMatch
+    }
+    private func button(_ app: XCUIElement,_ text:String) -> XCUIElement {
+        match(app,.button,text)
+    }
+    private func visible(_ element: XCUIElement) -> Bool {
+        element.exists && element.isHittable
+    }
+    private func press(_ element: XCUIElement, _ reason: String, seconds: Double = 45) throws {
+        try wait(reason,seconds:seconds) { self.visible(element) && element.isEnabled }
+        element.click()
+    }
+    private func menu(_ name: String) throws {
+        try focus(launcher)
+        let item = root.menuBars.firstMatch.menuBarItems.matching(NSPredicate(format:"title ==[c] %@","Blackcrab")).firstMatch
+        try press(item,"launcher-menu")
+        try press(root.menuItems[name],"launcher-command")
+    }
+    private func noOwners() -> Bool {
+        [rootID,clientID].allSatisfy { NSRunningApplication.runningApplications(withBundleIdentifier:$0).isEmpty }
+    }
+    private func verifyCaptured() throws {
+        guard let launcher, let workspace else { throw ProbeFailure.unavailable("missing-handle") }
+        try require(!launcher.isTerminated && !workspace.isTerminated && directChild(workspace,of:launcher),"lost-parent")
+        for (id, app) in [(rootID,launcher),(clientID,workspace)] {
+            let current = NSRunningApplication.runningApplications(withBundleIdentifier:id)
+            try require(current.count==1 && current[0].processIdentifier==app.processIdentifier,"unexpected-instance")
+        }
+    }
+    private func open() throws {
+        try require(noOwners(),"app-already-running")
+        notifications.removeAll()
+        let center = NSWorkspace.shared.notificationCenter
+        let subscriptions = [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didActivateApplicationNotification].map { kind in
+            center.addObserver(forName:kind,object:nil,queue:.main) { [weak self] notification in
+                guard let launched = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      launched.bundleIdentifier == clientID else { return }
+                Task { @MainActor in self?.notifications.append(launched) }
+            }
+        }
+        defer { for token in subscriptions { center.removeObserver(token) } }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates=true
+        config.environment=["BLACKCRAB_ANALYTICS":"off"]
+        var acknowledged = false
+        launcher = nil
+        workspace = nil
+        NSWorkspace.shared.openApplication(at:appRoot,configuration:config) { app, _ in
+            Task { @MainActor in
+                self.launcher = app
+                acknowledged = true
+            }
+        }
+        try wait("launcher-start",seconds:45) { acknowledged }
+        guard let launcher, launcher.bundleIdentifier==rootID, launcher.bundleURL?.path == appRoot.path else { throw ProbeFailure.unavailable("launcher-identity") }
+        try phase("awaiting-captured-workspace")
+        try wait("workspace-start",seconds:220) {
+            if launcher.isTerminated { throw ProbeFailure.unavailable("launcher-exited") }
+            guard let app=self.notifications.first(where: { $0.bundleURL?.path==innerURL.path && !$0.isTerminated }) else { return false }
+            try require(directChild(app,of:launcher),"workspace-parent")
+            self.workspace=app
+            return true
+        }
+        try verifyCaptured()
+        let manifest = innerURL.deletingLastPathComponent().appendingPathComponent("blackcrab-managed-desktop.json")
+        try require(try fileHash(manifest)==inputManifest,"workspace-manifest")
+        client=XCUIApplication(url:innerURL)
+        try phase("focusing-workspace")
+        try focus(workspace)
+        try wait("workspace-visible",seconds:105) { self.client.windows.firstMatch.exists }
+        try phase("workspace-visible")
+        try verifyCaptured()
+        guard let live=workspace else { throw ProbeFailure.unavailable("no-workspace") }
+        // Electron exposes the accessibility tree to assistive technology on demand.
+        let ax=AXUIElementCreateApplication(live.processIdentifier)
+        let response=AXUIElementSetAttributeValue(ax,"AXManualAccessibility" as CFString,kCFBooleanTrue)
+        try event("workspace-accessibility",["result":String(response.rawValue)])
+        tick(2)
+    }
+    private func onboard() throws {
+        try phase("local-onboarding")
+        try verifyCaptured()
+        let began = ProcessInfo.processInfo.systemUptime
+        var captured = false
+        var advances = 0
+        var declined = false
+        var deferred = false
+        try wait("onboarding",seconds:80) {
+            if !captured && ProcessInfo.processInfo.systemUptime-began > 12 {
+                captured = true
+                try self.verifyCaptured()
+                try event("welcome-controls",["buttons":String(self.client.buttons.count),
+                      "text":String(self.client.staticTexts.count),"views":String(self.client.webViews.count),
+                      "responses":String(traceCount())])
+                // Only the local welcome screen of a clean, unpaired QA profile.
+                try self.capture(self.client.windows.firstMatch,"local-welcome")
+            }
+            let skip = self.button(self.client,"Do not import projects")
+            let later = self.button(self.client,"Not now")
+            let proceed = self.button(self.client,"Continue")
+            if !declined && self.visible(skip) && skip.isEnabled {
+                skip.click()
+                declined = true
+                try self.phase("import-declined")
+                self.tick(1)
+                return false
+            }
+            if !deferred && self.visible(later) && later.isEnabled {
+                later.click()
+                deferred = true
+                try self.phase("connect-deferred")
+                self.tick(1)
+                return false
+            }
+            if self.visible(proceed) {
+                if proceed.isEnabled && advances < 3 {
+                    proceed.click()
+                    advances += 1
+                    try self.phase("setup-continued")
+                    self.tick(1)
+                }
+                return false
+            }
+            return self.visible(self.button(self.client,"Mission Control"))
+        }
+    }
+    private func mission(_ connected: Int, capture name: String? = nil, catalog: Bool = false) throws {
+        try verifyCaptured()
+        try focus(workspace)
+        let issues = button(client,"Issues")
+        if !visible(issues) { try press(button(client,"Mission Control"),"open-mission-control") }
+        let count = match(client,.staticText,"\(connected) connected")
+        try wait(connected == 1 ? "no-live-machine":"client-remained-connected",seconds:85) {
+            self.visible(issues) && count.exists
+        }
+        if catalog {
+            try press(issues,"open-issues")
+            let choice = NSPredicate(format:"value CONTAINS %@ OR label CONTAINS %@ OR title CONTAINS %@",project.path,project.path,project.path)
+            let picker = client.descendants(matching:.popUpButton).matching(choice).firstMatch
+            let combo = client.descendants(matching:.comboBox).matching(choice).firstMatch
+            try wait("live-destination") { self.visible(picker) || self.visible(combo) }
+            try require(count.exists,"connection-dropped")
+            if let name { try capture(visible(picker) ? picker : combo, name) }
+        } else if let name {
+            try capture(count,name)
+        }
+        client.typeKey(.escape,modifierFlags:[])
+        try wait("close-mission-control",seconds:12) { !issues.exists }
+    }
+    private func addProject() throws -> Snapshot {
+        try phase("adding-inert-project")
+        try press(button(client,"Add project"),"add-project")
+        try press(match(client,.any,"Local folder"),"local-folder")
+        let drives = match(client,.any,"External drives")
+        let initial = match(client,.any,"~/")
+        try wait("local-picker") { drives.exists || initial.exists }
+        try require(workspace?.isActive == true,"picker-focus")
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        try require(pasteboard.setString(project.path,forType:.string),"set-qa-path")
+        defer { pasteboard.clearContents() }
+        client.typeKey("a",modifierFlags:.command)
+        client.typeKey("v",modifierFlags:.command)
+        let probe = NSPredicate(format:"value == %@ OR value == %@",project.path,project.path+"/")
+        let path = client.descendants(matching:.any).matching(probe).firstMatch
+        try wait("folder-input",seconds:12) { path.exists }
+        try require(workspace?.isActive == true,"folder-focus")
+        client.typeKey(.return,modifierFlags:.command)
+        try phase("checking-project-record")
+        let deadline = ProcessInfo.processInfo.systemUptime + 35
+        repeat {
+            if let result = try? Snapshot() { return result }
+            tick()
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        return try Snapshot()
+    }
+    private func checkSnapshot() throws -> Snapshot {
+        let next = try Snapshot()
+        try require(expected == next,"identity-or-project-changed")
+        return next
+    }
+    private func checkRegistration(mustDifferFrom old: Int? = nil) throws -> Int {
+        var value = 0
+        try wait("service-not-running",seconds:85) {
+            guard FileManager.default.fileExists(atPath:serviceFile.path),
+                  let pid = try pidForService(), pid > 1, pid != old else { return false }
+            value = pid
+            return true
+        }
+        return value
+    }
+    private func quit() throws {
+        try verifyCaptured()
+        try focus(workspace)
+        // Use the native Quit menu. The shortcut can require a long hold.
+        try press(client.menuBars.firstMatch.menuBarItems["Blackcrab"],"workspace-menu")
+        try press(client.menuItems["Quit Blackcrab"],"workspace-quit")
+        try wait("normal-quit",seconds:45) {
+            self.workspace?.isTerminated == true && self.launcher?.isTerminated == true && self.noOwners()
+        }
+    }
+    private func settings() throws {
+        try verifyCaptured()
+        try menu("Background Service and Updates…")
+        try wait("settings-window") { self.visible(self.button(self.root,"Return to workspace")) }
+    }
+    private func resume() throws {
+        try focus(launcher)
+        try press(button(root,"Return to workspace"),"resume-workspace",seconds:120)
+        try wait("resume-handoff",seconds:120) { self.workspace?.isActive == true }
+        try verifyCaptured()
+    }
+    func run() throws {
+        let fm=FileManager.default
+        let permit = URL(fileURLWithPath:inputPermit)
+        try require(NSUserName()=="runner","unexpected-login")
+        // XCTest may give its UI driver a private HOME. Verify the actual
+        // GUI account using the same UID lookup as the signed launcher.
+        guard let account=getpwuid(getuid()), let nativeHome=account.pointee.pw_dir,
+              String(cString:nativeHome)==home.path, getuid()==geteuid() else {
+            throw ProbeFailure.unavailable("unexpected-native-home")
+        }
+        try require(getuid() != 0,"unexpected-uid")
+        try require(inputProof.hasPrefix("/Users/runner/") && record.lastPathComponent=="blackcrab-proof","proof-location")
+        try require(permit.deletingLastPathComponent().deletingLastPathComponent().path==record.deletingLastPathComponent().path,"proof-owner")
+        try require(inputNonce.count==12 && inputNonce.allSatisfy(\.isHexDigit),"invalid-permit")
+        currentPhase="reading-permit"
+        try require(try String(contentsOf:permit,encoding:.utf8)==inputNonce,"used-permit")
+        currentPhase="using-permit"
+        try fm.removeItem(at:permit)
+        currentPhase="creating-evidence"
+        try Data().write(to:evidence,options:.withoutOverwriting)
+        try require(noOwners() && !fm.fileExists(atPath:profile.path) && !fm.fileExists(atPath:serviceFile.path),"nonempty-account")
+        try require(try pidForService()==nil,"existing-registration")
+        try require(fm.fileExists(atPath:project.appendingPathComponent(".git").path),"missing-qa-folder")
+        try phase("signed-first-launch")
+        try open()
+        try onboard()
+        try wait("first-shell-response") { traceCount()>0 }
+        try mission(1,capture:"initial")
+        try observed("firstLaunch",["signedWorkspace":"visible","shellResponse":"200"])
+        let first = try checkRegistration()
+        try observed("enableService",["registration":"active","connected":"1"])
+        expected = try addProject()
+        try mission(1,capture:"catalog",catalog:true)
+        try phase("opening-existing-desktop")
+        try menu("Open Blackcrab")
+        try wait("reuse-handoff",seconds:95) { self.workspace?.isActive == true }
+        try verifyCaptured()
+        try require(try pidForService()==first,"service-changed-on-reuse")
+        try mission(1,catalog:true)
+        try observed("openAndReuseDesktop",try checkSnapshot().proof)
+        try phase("quitting-desktop")
+        try quit()
+        try require(try pidForService()==first,"service-lost-on-quit")
+        try observed("quitPreservesHost",try checkSnapshot().proof)
+        try phase("reopening-desktop")
+        let previous = traceCount()
+        try open()
+        try wait("no-fresh-shell-response") { traceCount() > previous }
+        try mission(1,capture:"reopened",catalog:true)
+        try require(try pidForService()==first,"service-changed-on-reopen")
+        try observed("reopenPreservesIdentityAndCatalog",try checkSnapshot().proof)
+        try phase("restarting-service")
+        try settings()
+        try press(button(root,"Restart background service"),"restart-action")
+        let second = try checkRegistration(mustDifferFrom:first)
+        try resume()
+        try mission(1,capture:"restarted",catalog:true)
+        try require(try pidForService()==second,"restart-unstable")
+        try observed("restartReconnects",try checkSnapshot().proof)
+        try phase("stopping-service")
+        try settings()
+        try press(button(root,"Stop background service"),"stop-action")
+        try wait("stop-manager",seconds:90) { try pidForService()==nil }
+        try require(fm.fileExists(atPath:serviceFile.path),"missing-plist-on-stop")
+        try mission(0,capture:"disconnected")
+        try phase("starting-service")
+        try focus(launcher)
+        try press(button(root,"Start background service"),"start-action")
+        let third = try checkRegistration(mustDifferFrom:second)
+        try resume()
+        try mission(1,capture:"resumed",catalog:true)
+        try require(try pidForService()==third,"start-unstable")
+        try observed("stopStartReconnects",try checkSnapshot().proof)
+        try phase("uninstalling-qa-service")
+        try settings()
+        try require(try pidForService()==third,"unknown-owner")
+        try press(button(root,"Uninstall background service"),"uninstall-action")
+        let install=button(root,"Install background service")
+        try wait("uninstall-status",seconds:95) { self.visible(install) && install.isEnabled && !fm.fileExists(atPath:serviceFile.path) }
+        try require(try pidForService()==nil,"uninstall-registration")
+        try capture(install,"removed")
+        try quit()
+        try require(try pidForService()==nil,"service-reappeared")
+        try require(!fm.fileExists(atPath:serviceFile.path),"plist-reappeared")
+        try observed("cleanup",try checkSnapshot().proof)
+    }
+}
+
+final class ReleaseTests: XCTestCase {
+    @MainActor
+    func testSignedRelease() throws {
+        continueAfterFailure=false
+        let driver=Driver()
+        do {
+            try driver.run()
+        } catch {
+            var reason="test-runtime-\((error as NSError).code)"
+            if case ProbeFailure.unavailable(let code)=error { reason=code }
+            try? event("failed",["step":driver.currentPhase,"reason":reason])
+            XCTFail("Signed lifecycle failed during \(driver.currentPhase) (\(reason))")
+        }
+    }
+}

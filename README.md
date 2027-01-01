@@ -15,6 +15,8 @@ See [release notes](docs/release-0.4.2.md) and the
 
 ## Desktop experience
 
+[Mission Control](docs/mission-control.md) groups agent requests across machines on desktop, iPhone and iPad. On desktop, compare worktrees in Model Arena, inspect resource use and prepare tasks from GitHub, Linear or Jira Cloud.
+
 - Manage coding-agent threads and projects in the shared workspace.
 - Work with source control, terminals, previews, approvals and queued follow-ups.
 - Connect the Blackcrab iOS app to a managed environment.

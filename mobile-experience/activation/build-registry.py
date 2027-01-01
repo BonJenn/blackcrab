@@ -247,8 +247,24 @@ account_recovery = {
  # In-app account deletion: on the Blackcrab Connect page of the account screen.
  # Pane mode: a screen that shows several threads side by side.
  'src/Stack.tsx': [
+  ('import { ThreadTerminalRouteScreen }', 'import { AgentCrabSheet } from "./features/crabs/AgentCrab";\nimport { ThreadTerminalRouteScreen }', 1),
+  ('    Thread: createNativeStackScreen({', """    AgentCrab: createNativeStackScreen({
+      screen: AgentCrabSheet,
+      options: sheetRoute({ detent: 0.85, android: "fullScreen" }),
+    }),
+    Thread: createNativeStackScreen({""", 1),
+  ('import { ThreadTerminalRouteScreen }', 'import { MissionControlScreen } from "./features/mission/MissionControlScreen";\nimport { ThreadTerminalRouteScreen }', 1),
+  ('    Thread: createNativeStackScreen({', '''    MissionControl: createNativeStackScreen({
+      screen: MissionControlScreen,
+      options: pageRoute({ title: "Mission Control", header: "solid" }),
+    }),
+    Thread: createNativeStackScreen({''', 1),
   ('import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";','import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";\nimport { ThreadPanesScreen } from "./features/panes/ThreadPanesScreen";',1),
   ('    ThreadInspectorFullscreen: createNativeStackScreen({','    ThreadPanes: createNativeStackScreen({\n      screen: ThreadPanesScreen,\n      options: pageRoute({ title: "Panes", header: "solid" }),\n    }),\n    ThreadInspectorFullscreen: createNativeStackScreen({',1),
+ ],
+ 'src/features/threads/ThreadNavigationSidebar.tsx': [
+  ('import { useActiveNewTask }', 'import { MissionControlEntry } from "../mission/MissionControlScreen";\nimport { useActiveNewTask }', 1),
+  ('                ListEmptyComponent={listEmpty}', '                ListHeaderComponent={props.searchQuery.trim() ? null : <MissionControlEntry threads={threads} now={now} />}\n                ListEmptyComponent={listEmpty}', 2),
  ],
  'src/features/cloud/T3ConnectProfilePage.tsx': [
   ('import {\n  deregisterManagedRelayEnvironmentCommand,', 'import { DeleteAccountSection } from "./AccountDeletion";\nimport {\n  deregisterManagedRelayEnvironmentCommand,', 1),
@@ -294,6 +310,63 @@ account_recovery = {
   ('      ) : null}', '      ) : <AccountConnectionPending status={accountConnectionStatus === "unavailable" ? "unavailable" : "loading"} onBack={handleHostBack} />}', 1),
  ],
 }
+# Put the entry inside each list so that its native header and safe area remain intact.
+add('src/features/home/HomeScreen.tsx', [
+ ('import { usePaneRole }', 'import { MissionControlEntry } from "../mission/MissionControlScreen";\nimport { usePaneRole }', 1),
+ ('      {listHeader}\n', '      {listHeader}\n      {!hasSearchQuery ? <MissionControlEntry threads={props.threads} now={now} /> : null}\n', 1),
+])
+# Device-local icons take the place of the project glyph. Leave the status and provider badges,
+# pending drafts and the permission-checked action menu under the native list's ownership.
+add('src/features/settings/SettingsAppearanceRouteScreen.tsx', [
+ ('import { Platform }', 'import { AgentCrabSettings } from "../crabs/AgentCrab";\nimport { Platform }', 1),
+ ('        <ThemeAppearanceSection />', '        <ThemeAppearanceSection />\n        <AgentCrabSettings />', 1),
+])
+add('src/features/threads/thread-list-v2-items.tsx', [
+ ('import { ProjectFavicon }', 'import { useNavigation } from "@react-navigation/native";\nimport { CrabArt, useAgentCrab } from "../crabs/AgentCrab";\nimport { ProjectFavicon }', 1),
+ ('  const snoozedRow = props.snoozed === true;', """  const crab = useAgentCrab(thread, props.project);
+  const crabSize = Math.max(26, projectIconSize);
+  const navigation = useNavigation();
+  const editCrab = useCallback(() => navigation.navigate("AgentCrab", {
+    environmentId: thread.environmentId,
+    threadId: thread.id,
+  }), [navigation, thread.environmentId, thread.id]);
+  const snoozedRow = props.snoozed === true;""", 1),
+ ('      ...(prBadgeLabel ?', '      { name: "agentIcon", label: "Customize agent icon" },\n      ...(prBadgeLabel ?', 1),
+ ('      { id: "copy-thread",', '      { id: "agent-icon", title: "Customize agent icon", image: "paintbrush" },\n      { id: "copy-thread",', 1),
+ ('      if (nativeEvent.event === "new-thread-on-branch")', '      if (nativeEvent.event === "agent-icon") return editCrab();\n      if (nativeEvent.event === "new-thread-on-branch")', 1),
+ ('      onNewThreadOnBranch,\n      thread,', '      editCrab,\n      onNewThreadOnBranch,\n      thread,', 1),
+ ('  const titleTextInset = props.project ? projectIconSize + 8 : 0;\n  const cardContent = (',
+  '  const titleTextInset = crab ? crabSize + 8 : props.project ? projectIconSize + 8 : 0;\n  const cardContent = (', 1),
+ ('        {props.project ? (\n          <View className="justify-center" style={{ height: titleLineHeight }}>\n            <ProjectFavicon\n              environmentId={thread.environmentId}',
+  """        {crab ? (
+          <View className="justify-center" style={{ height: titleLineHeight }}>
+            <CrabArt {...crab} size={crabSize} />
+          </View>
+        ) : props.project ? (
+          <View className="justify-center" style={{ height: titleLineHeight }}>
+            <ProjectFavicon
+              environmentId={thread.environmentId}""", 1),
+ ('          {props.project ? (\n            <View className="opacity-40">',
+  '          {crab ? (\n            <CrabArt {...crab} size={crabSize} />\n          ) : props.project ? (\n            <View className="opacity-40">', 1),
+ ('          if (event.nativeEvent.actionName === "openPullRequests")',
+  '          if (event.nativeEvent.actionName === "agentIcon") editCrab();\n          if (event.nativeEvent.actionName === "openPullRequests")', 1),
+ ('        accessibilityState={{ selected }}\n        className={rowAppearance.className}',
+  """        accessibilityState={{ selected }}
+        accessibilityActions={[{ name: "agentIcon", label: "Customize agent icon" }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "agentIcon") editCrab();
+        }}
+        className={rowAppearance.className}""", 1),
+ ('    return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;',
+  """    return (
+      <View style={rowAppearance.swipeContainerStyle}>
+        <Menu actions={[{ id: "agent-icon", title: "Customize agent icon", image: "paintbrush" }]}
+          onPressAction={editCrab} shouldOpenOnLongPress>
+          {rowContent(() => {})}
+        </Menu>
+      </View>
+    );""", 1),
+])
 for p in brand_files:
  text=(src/p).read_text(); replacements=account_recovery.get(p, []).copy()
  for before,after,count in replacements:
@@ -382,5 +455,9 @@ additions.append({'path':'src/features/panes/paneGrid.ts','template':'adapters/p
 additions.append({'path':'src/features/panes/paneStore.ts','template':'adapters/paneStore.ts','sha256':sha((root/'adapters/paneStore.ts').read_bytes())})
 additions.append({'path':'src/features/panes/PaneCellHeader.tsx','template':'adapters/PaneCellHeader.tsx','sha256':sha((root/'adapters/PaneCellHeader.tsx').read_bytes())})
 additions.append({'path':'src/features/panes/ThreadPanesScreen.tsx','template':'adapters/ThreadPanesScreen.tsx','sha256':sha((root/'adapters/ThreadPanesScreen.tsx').read_bytes())})
+for name in ['crab.ts', 'crabPreferences.ts', 'AgentCrab.tsx']:
+ additions.append({'path':'src/features/crabs/'+name,'template':'adapters/'+name,'sha256':sha((root/'adapters'/name).read_bytes())})
+for name in ['MissionControlScreen.tsx', 'missionControl.ts']:
+ additions.append({'path':'src/features/mission/'+name,'template':'adapters/'+name,'sha256':sha((root/'adapters'/name).read_bytes())})
 (root/'registry.json').write_text(json.dumps({'schema':1,'kind':'blackcrab-full-mobile-ui-owned-adapters','generatorSha256':sha((root/'generator.mjs').read_bytes()),'upstreamCommit':'7f02de2eb8e253e0ec23f005b3cfff8e2c963be8','adapters':records,'additions':additions,'rootAdditions':[{'path':'owned-cloud-config.cjs','template':'adapters/owned-cloud-config.cjs','sha256':sha((root/'adapters/owned-cloud-config.cjs').read_bytes())},{'path':'owned-cloud-config.d.cts','template':'adapters/owned-cloud-config.d.cts','sha256':sha((root/'adapters/owned-cloud-config.d.cts').read_bytes())},{'path':'owned-root-lifecycle.mjs','template':'adapters/owned-root-lifecycle.mjs','sha256':sha((root/'adapters/owned-root-lifecycle.mjs').read_bytes())},{'path':'owned-root-lifecycle.d.mts','template':'adapters/owned-root-lifecycle.d.mts','sha256':sha((root/'adapters/owned-root-lifecycle.d.mts').read_bytes())},{'path':'OwnedActivation.ts','template':'adapters/OwnedActivation.ts','sha256':sha((root/'adapters/OwnedActivation.ts').read_bytes())},{'path':'owned-activation-owner.mjs','template':'owner.mjs','sha256':sha((root/'owner.mjs').read_bytes())},{'path':'owned-activation-owner.d.mts','template':'owner.d.mts','sha256':sha((root/'owner.d.mts').read_bytes())}], 'handoff':{'readyForMount':False,'sourceIntegrated':True,'nativeValidationPending':True,'owner':'process-lifetime; one original foundation/connection registry','requiredBeforeImport':['Remove managed reader imports/state/effect/Workspaces tab from legacy root so that no old managed reader is ever created.','On fresh process boot assert old reader never started, then call activateFullNativeUI exactly once before rendering. Never dispose/restart full foundation in-process.','Integrate unchanged legacy Hosts/queues as an explicit separate navigation destination without a second managed foundation.','Use reviewed Blackcrab native config/modules from current platform handoff; never evaluate copied upstream app.config/EAS.','Restart process after foundation changes; no retry after partial module-install failure.'],'identity':{'name':'Blackcrab','scheme':'blackcrab-remote','iosBundleIdentifier':'dev.blackcrab.remote','upstreamCloudEnabled':False,'ownedCloudConfiguration':'explicit BLACKCRAB public build variables; no inherited upstream account or relay','upstreamOTAEnabled':False,'ownedOTAConfiguration':'explicit BLACKCRAB_EAS_PROJECT_ID and BLACKCRAB_UPDATE_CHANNEL; native updates disabled without owned configuration'},'serviceLifetime':{'moduleAppInitializers':['SplashScreen.preventAutoHideAsync','hydrateWorkspaceSelections','installUiRuntimeMemoryWarningGc','subscribeComposerDraftModelReconciliation','installAppearanceRuntime','installSubscriptionUsageRefresh','installPermissionUpdateNotice','installThreadOutboxDelivery','installComposerAttachmentUploads','startIncomingShareInbox','installAgentNotificationNavigation','installAppShortcuts','installAppUpdateChecks (owned native configuration)','installShowcaseCapture (owned disabled)'],'foundations':['lib/runtime.runtime','connection/runtime.connectionAtomRuntime','state/atom-registry.appAtomRegistry','derived Atom runtimes sharing Runtime.layer']}}},indent=2)+'\n')
 print('Pinned adapters',len(records))

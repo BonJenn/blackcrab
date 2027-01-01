@@ -34,18 +34,37 @@ type Result<T> = std::result::Result<T, String>;
 fn invalid() -> String {
     "Background service issuer is unavailable".into()
 }
-/// Service runtimes that earlier releases installed, by manifest digest: 0.4.0
-/// to 0.4.4, then 0.4.5 and 0.4.6 on Apple silicon, and 0.4.4 to 0.4.6 on Linux
-/// and Windows. Service builds are not byte-reproducible, so every release has its
-/// own digests and each one must be listed here before the next is built. One is accepted
-/// only to stop and unregister that service and then replace its runtime. It is
-/// never attached to, started, or issued credentials.
+/// Published service manifests, grouped by platform. Record every new digest
+/// before shipping a replacement. These entries only allow stopping and
+/// unregistering the old service for upgrade. They do not authorize starting
+/// or attaching to that service, or issuing credentials to it.
 #[cfg(target_os = "macos")]
-const PREDECESSORS: &[&str] = &["c04c4d4498a552d3c1ca26c2d600ddde7ed513c8c6030d5f7ce79ece15f45e83", "eda8408d56339d98d5e6905b417295add611f0afca1af73bb1da60cf5cbb2160", "abc8ff1e6868528a97c45bd2bf37507b90887026ddac6df2e72e2c3d3d034a67"];
+const PREDECESSORS: &[&str] = &[
+    "c04c4d4498a552d3c1ca26c2d600ddde7ed513c8c6030d5f7ce79ece15f45e83", // 0.4.0–0.4.4
+    "eda8408d56339d98d5e6905b417295add611f0afca1af73bb1da60cf5cbb2160", // 0.4.5
+    "abc8ff1e6868528a97c45bd2bf37507b90887026ddac6df2e72e2c3d3d034a67", // 0.4.6–0.4.9
+    "7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d", // 0.4.10
+];
 #[cfg(target_os = "linux")]
-const PREDECESSORS: &[&str] = &["491d73ac66be7a27338adace318d7dd41f3c107b5e4ec3be68b7e1de7a791775", "3819159dd522d732303965ca5d81679d274e4a7393d8d248bd00388ec5e1baa9", "251c0544067d2f25ce17add23f06c85da4a1d22708e74d3c8873851e04bfa1f2"];
+const PREDECESSORS: &[&str] = &[
+    "491d73ac66be7a27338adace318d7dd41f3c107b5e4ec3be68b7e1de7a791775", // 0.4.4
+    "3819159dd522d732303965ca5d81679d274e4a7393d8d248bd00388ec5e1baa9", // 0.4.5
+    "251c0544067d2f25ce17add23f06c85da4a1d22708e74d3c8873851e04bfa1f2", // 0.4.6
+    "7e7bacfc80985979317bf2737456b893399644c125f0cfedd6805ec03ed681ec", // 0.4.7
+    "7b4a5e168d8617ebc4ad05e2739c4d2ae9289430a73f4d660b2755e965abdd03", // 0.4.8
+    "eea1df4077a0eb23ca45f324a2dd7c60ce22ac665c5fccbc357d31fce41711f1", // 0.4.9
+    "bbc70a27a400b2a1f486c029efed85ccdcb6b94107bc0b05f3efc722ee7775ef", // 0.4.10
+];
 #[cfg(windows)]
-const PREDECESSORS: &[&str] = &["54e12d14ab2455530dbce83c3028940595eed637181514264059087610097648", "608b24056ac3f118a881b35e99a484925a5d962bb4bfd9cd1f30d26d76bae495", "a17422616ca56e8d0eebbd7f19f3b17964961ab8181b8800a5ebade0c5090ad2"];
+const PREDECESSORS: &[&str] = &[
+    "54e12d14ab2455530dbce83c3028940595eed637181514264059087610097648", // 0.4.4
+    "608b24056ac3f118a881b35e99a484925a5d962bb4bfd9cd1f30d26d76bae495", // 0.4.5
+    "a17422616ca56e8d0eebbd7f19f3b17964961ab8181b8800a5ebade0c5090ad2", // 0.4.6
+    "8c39bad3dac93e5e2f0f940c2dcd749fd312aff2620865b831d06c6957449df0", // 0.4.7
+    "1bb1989c2fdd76930bb388165d7291a01c28ede515fa5769b5bdf87f95c6b12e", // 0.4.8
+    "d22542049fde75d7f40ca09ea5731286cbeb6abbf163e2d712601e1efd2afe62", // 0.4.9
+    "36cb4b8b6646c4ccdfa621ca17addcb249e39eefcb34f2a122fb4b9d343d20a4", // 0.4.10
+];
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 const PREDECESSORS: &[&str] = &[];
 #[cfg(test)]
@@ -2158,6 +2177,11 @@ mod tests {
         };
         assert_eq!(phase(NEW, NEW, Some(NEW), Service), UpgradePhase::Current);
         assert_eq!(phase(OLD, OLD, Some(OLD), Service), UpgradePhase::Legacy);
+        for &published in PREDECESSORS {
+            assert_eq!(phase(published, published, Some(published), Service), UpgradePhase::Legacy);
+            let (_fixture, host, config) = installed(published, published, Some(published), Service);
+            assert_eq!(upgrade_phase_for(&host, &config, published).unwrap(), UpgradePhase::Current);
+        }
         // Every interruption point of the replacement: runtime retired, runtime
         // published, configuration rewritten; the binding is rewritten last.
         for (config, binding, layout) in [(OLD, OLD, None), (OLD, OLD, Some(NEW)), (NEW, OLD, Some(NEW)), (NEW, NEW, None)] {

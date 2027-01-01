@@ -1,5 +1,115 @@
 # Blackcrab parity and release handoff
 
+## Production release preparation — 2026-12-31 Pacific
+
+The owner requested a production desktop release and clarified that iOS
+can stay at 1.1.1. No iOS release is needed for this rollout. Keep the
+existing 1.1.1 (9) App Review submission and TestFlight distribution intact.
+No new iOS build number has been used. Future uploads must check Apple for
+a free build number, even when the marketing version stays the same.
+
+Worktree `/private/tmp/blackcrab-prod-050` on `release/0.5.0`.
+The existing branch name keeps the open PR intact. Service upgrades
+`8835bd3` and desktop-only correction `e35c253` precede the 0.4.11 change. [#377](https://github.com/BonJenn/blackcrab/pull/377)
+merged to stage as `8cdc01b8` with all 18 checks passing.
+[#378](https://github.com/BonJenn/blackcrab/pull/378) now targets stage.
+After validating and merging it, retarget [#379](https://github.com/BonJenn/blackcrab/pull/379)
+from feature/agent-crabs to stage. Check the final diff, reviews, base and CI
+for each PR before promoting the integrated tree to main.
+
+The owner selected desktop **0.4.11**, following the installed and published
+0.4.10. Use `v0.4.11` for the tag and [release notes](releases/v0.4.11.md). The new
+installer tests start with the published 0.4.10 Windows and Linux packages.
+See [service upgrades](service-upgrade.md) for the verified manifests.
+No managed host change. Reuse the verified Apple silicon service from
+`mac-release-040-v2llrqsa/workspace-0410-delivery/notarized-payloads/payloads/service-host`
+under the existing parity probes directory. Require host manifest
+`7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d`.
+The old 0.4.10 delivery directory contains workspace packaging and
+verification examples. Check all version, source and artifact references.
+Use an integrated commit reachable from stage with the identical production
+tree for the Mac producer and release dispatch. Follow scripts/macos-release
+for signed and notarized draft payloads, native lifecycle acceptance,
+installer checks and updater validation. Preserve the existing installation
+and service identity. Never reuse an old acceptance record.
+
+Temporary release logs and the Mac build helper are in
+`/private/tmp/blackcrab-release-050-plan` while present. The local Mac has
+no second QA login. Use a disposable Mac GUI for lifecycle checks, since a
+HOME override still resolves the production account and launchd service.
+Keep the normal installation and active agents safe during testing.
+
+Local checks passed with pinned tools, including npm ci, Tauri compatibility,
+npm run check, frontend production build, 160 root tests, 337 Rust library
+tests (15 ignored), four Linux installer harness tests, 44 release tests,
+mobile typecheck and 12 focused mobile tests. The initial shell needed
+`$HOME/.cargo/bin` on PATH. The full Rust suite exercised upgrade recognition.
+No local build, helper or QA app is running. No new release, tag, production
+install or upload yet. Complete native acceptance, the desktop release and
+normal Mac installation separately from parity validation. The earlier
+TestFlight delivery remains unchanged.
+
+## Agent crabs — 2026-12-31
+
+Worktree `/private/tmp/blackcrab-crabs-377`, branch `feature/agent-crabs`,
+implementation `cb8375a07fd12ff3d48e3c7aad582d7f060f618c`. The next commit
+records this checkpoint only. Based on [Mission Control #377](https://github.com/BonJenn/blackcrab/pull/377)
+at `03c8c6ec70b14506b7021625604ac351acb4001b`. Find the child with
+`gh pr list --state all --head feature/agent-crabs`. Inspect both current
+bases, final diffs, checks and reviews. Integrate #377 into stage first,
+then check the child targets stage with only the icon changes before merging.
+See [Agent crabs](mission-control.md#agent-crabs) for controls and the
+per-device preference boundary.
+
+The authenticated 409-record production graph built the Apple silicon
+workspace at the temporary path `/private/tmp/bc375-build/crab-icons`.
+Manifest SHA-256 `b85253b1e6b86a27b696764c06ce12caeb1949ad415d678cadf47934f3e30806`.
+The desktop and web types, inventory, packaged registry comparison and
+strict ad hoc signature checks passed. A first Chromium check found that
+the storage warning was stale. The editor now subscribes to that state.
+All nine Mission Control and picker Chromium cases, 12 upstream Chromium
+regressions and 172 desktop and identity tests passed. Mobile types,
+210 mobile tests (one skipped), 102 activation tests, 42 experience tests
+and consumer verification passed. No local build or owned app is running.
+
+The inner workspace needs its launcher. Preserve the existing installation,
+sessions and data. Native device behavior is unverified. Validate the
+picker in a fresh profile, including custom icon restoration and reload.
+Full parity acceptance, current normal Mac installation and an iOS build
+available in TestFlight remain outstanding. No release or upload here.
+
+## Mission Control — 2026-12-31
+
+The owner requested the five top recommendations from the Orca comparison.
+Worktree `/private/tmp/blackcrab-mission-375`, branch `feature/mission-control`,
+implementation `896490a3392be2b9c26b40bad374433bd211e84c`, base `stage`
+at `a9ab1843f607e8a3f05cb69b687b4654416d2241`. The next commit records
+this checkpoint only. See [Mission Control](mission-control.md) for use,
+limitations and browser test setup. Find the PR with
+`gh pr list --state all --head feature/mission-control`. Check the final
+diff, current base, CI and reviews before merging to stage.
+
+The authenticated 402-record production desktop graph built an ad hoc
+Apple silicon workspace, version 0.4.10. Temporary artifact
+`/private/tmp/bc375-build/mission-control`, manifest SHA-256
+`ef949e2b398573aacc25557832ab1eab465a9f5a2baf2a821edc8485f6dfd46f`.
+An initial packaging attempt missed payloads outside source-patches.
+The final payloads are under patches/mission and the package inventory
+and strict signature passed. Keep the existing launcher and provider
+sessions intact. This workspace needs its launcher and service. No
+release, installed replacement or TestFlight upload. No local build running.
+
+Desktop and web types passed. Root build and 160 tests, 169 desktop and
+identity tests, 80 host tests (the opt-in graph then passed separately),
+55 isolated provider manager tests and six scoped Chromium scenarios
+passed. The Chromium fixture needs the production stylesheet for modal
+hit testing. The public GitHub reader returned issues. Authenticated
+GitHub, Linear and Jira, real provider activity, installed app and native
+device behavior are unverified. Mobile types, 203 tests (one skipped),
+100 activation tests, 42 experience tests and consumer verification passed.
+Full parity, current Mac installation and accessible iOS TestFlight
+delivery remain separate acceptance gates.
+
 ## Blackcrab Live preview — 2026-12-23
 
 User requested a Skydive-style feature. Worktree `/private/tmp/blackcrab-live-mac`,

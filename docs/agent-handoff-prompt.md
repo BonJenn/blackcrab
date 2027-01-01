@@ -1,3 +1,34 @@
+Continue the production desktop 0.4.11 release in /private/tmp/blackcrab-prod-050
+on the existing release/0.5.0 branch. The owner selected tag v0.4.11.
+Read the production checkpoint in docs/agent-handoff.md.
+The owner clarified that an iOS build is optional. Keep iOS at 1.1.1 and
+leave build 9 and the existing App Review submission untouched. No iOS upload
+is planned. #377 merged to stage as 8cdc01b8. Validate and merge #378, then
+retarget #379 to stage, validate and integrate it before promoting to main.
+No local build is running. Complete isolated native acceptance, signed release
+verification and normal Mac installation. Preserve active user data and
+sessions. Earlier checkpoints follow.
+
+Continue agent crabs in /private/tmp/blackcrab-crabs-377 on feature/agent-crabs,
+implementation cb8375a plus this docs checkpoint. Read the top checkpoint in
+docs/agent-handoff.md and docs/mission-control.md. Check the feature PR and
+its Mission Control parent #377. Validate and merge the parent to stage before
+integrating the child. Verify both current bases, reviews, checks and diffs.
+No local build running. The temporary Apple silicon workspace under
+/private/tmp/bc375-build/crab-icons passed packaging and signature checks.
+It needs its launcher. Device checks, full acceptance, normal Mac installation
+and iOS TestFlight delivery are pending. Preserve the main checkout and
+existing sessions. Earlier checkpoints follow.
+
+Continue the Mission Control stage PR in /private/tmp/blackcrab-mission-375
+on feature/mission-control, implementation 896490a with a docs-only follow-up.
+Read the 2026-12-31 checkpoint and docs/mission-control.md. Check the PR,
+base, reviews and CI before merging. No local build running. The validated
+Apple silicon workspace in /private/tmp/bc375-build/mission-control needs
+its outer launcher. It has not been installed or released. Mobile tests passed
+with one skip. Native acceptance, current Mac installation and processed iOS
+TestFlight availability remain separate. Prior checkpoints follow.
+
 Continue Blackcrab Live in /private/tmp/blackcrab-live-mac on feature/blackcrab-live.
 Read the 2026-12-23 checkpoint in docs/agent-handoff.md and docs/blackcrab-live.md.
 Implementation 0d656c7, then docs only. Check the stage PR, reviews and CI.

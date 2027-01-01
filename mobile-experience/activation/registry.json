@@ -640,10 +640,134 @@
       "afterSha256": "41f253b3500eef4fd65bfc0259c08118e27ab3e4e585cf80f3d38add7ce76039"
     },
     {
+      "path": "src/features/home/HomeScreen.tsx",
+      "beforeSha256": "abbf2fa0a3a5eeb888f93f855f9115893ec8956e57b3cf97a0661159e06601e9",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "import { usePaneRole }",
+          "after": "import { MissionControlEntry } from \"../mission/MissionControlScreen\";\nimport { usePaneRole }",
+          "count": 1
+        },
+        {
+          "before": "      {listHeader}\n",
+          "after": "      {listHeader}\n      {!hasSearchQuery ? <MissionControlEntry threads={props.threads} now={now} /> : null}\n",
+          "count": 1
+        }
+      ],
+      "afterSha256": "219b8953dffd1162b7d10e2e662340d0beaf3d341bd5483980d019cf819126cb"
+    },
+    {
+      "path": "src/features/settings/SettingsAppearanceRouteScreen.tsx",
+      "beforeSha256": "d2ba51371cd9a711deb2e7741f6997f8044bac378f9b3abf15ab21f4ed1aa997",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "import { Platform }",
+          "after": "import { AgentCrabSettings } from \"../crabs/AgentCrab\";\nimport { Platform }",
+          "count": 1
+        },
+        {
+          "before": "        <ThemeAppearanceSection />",
+          "after": "        <ThemeAppearanceSection />\n        <AgentCrabSettings />",
+          "count": 1
+        }
+      ],
+      "afterSha256": "b02badde034a200043d640b114f7509c11b5ec843fd824af6b39317153dbb334"
+    },
+    {
+      "path": "src/features/threads/thread-list-v2-items.tsx",
+      "beforeSha256": "aba5772096e44ad5d50202af01c422e8f3e44ced6e292fde1d7800aff73f352d",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "import { ProjectFavicon }",
+          "after": "import { useNavigation } from \"@react-navigation/native\";\nimport { CrabArt, useAgentCrab } from \"../crabs/AgentCrab\";\nimport { ProjectFavicon }",
+          "count": 1
+        },
+        {
+          "before": "  const snoozedRow = props.snoozed === true;",
+          "after": "  const crab = useAgentCrab(thread, props.project);\n  const crabSize = Math.max(26, projectIconSize);\n  const navigation = useNavigation();\n  const editCrab = useCallback(() => navigation.navigate(\"AgentCrab\", {\n    environmentId: thread.environmentId,\n    threadId: thread.id,\n  }), [navigation, thread.environmentId, thread.id]);\n  const snoozedRow = props.snoozed === true;",
+          "count": 1
+        },
+        {
+          "before": "      ...(prBadgeLabel ?",
+          "after": "      { name: \"agentIcon\", label: \"Customize agent icon\" },\n      ...(prBadgeLabel ?",
+          "count": 1
+        },
+        {
+          "before": "      { id: \"copy-thread\",",
+          "after": "      { id: \"agent-icon\", title: \"Customize agent icon\", image: \"paintbrush\" },\n      { id: \"copy-thread\",",
+          "count": 1
+        },
+        {
+          "before": "      if (nativeEvent.event === \"new-thread-on-branch\")",
+          "after": "      if (nativeEvent.event === \"agent-icon\") return editCrab();\n      if (nativeEvent.event === \"new-thread-on-branch\")",
+          "count": 1
+        },
+        {
+          "before": "      onNewThreadOnBranch,\n      thread,",
+          "after": "      editCrab,\n      onNewThreadOnBranch,\n      thread,",
+          "count": 1
+        },
+        {
+          "before": "  const titleTextInset = props.project ? projectIconSize + 8 : 0;\n  const cardContent = (",
+          "after": "  const titleTextInset = crab ? crabSize + 8 : props.project ? projectIconSize + 8 : 0;\n  const cardContent = (",
+          "count": 1
+        },
+        {
+          "before": "        {props.project ? (\n          <View className=\"justify-center\" style={{ height: titleLineHeight }}>\n            <ProjectFavicon\n              environmentId={thread.environmentId}",
+          "after": "        {crab ? (\n          <View className=\"justify-center\" style={{ height: titleLineHeight }}>\n            <CrabArt {...crab} size={crabSize} />\n          </View>\n        ) : props.project ? (\n          <View className=\"justify-center\" style={{ height: titleLineHeight }}>\n            <ProjectFavicon\n              environmentId={thread.environmentId}",
+          "count": 1
+        },
+        {
+          "before": "          {props.project ? (\n            <View className=\"opacity-40\">",
+          "after": "          {crab ? (\n            <CrabArt {...crab} size={crabSize} />\n          ) : props.project ? (\n            <View className=\"opacity-40\">",
+          "count": 1
+        },
+        {
+          "before": "          if (event.nativeEvent.actionName === \"openPullRequests\")",
+          "after": "          if (event.nativeEvent.actionName === \"agentIcon\") editCrab();\n          if (event.nativeEvent.actionName === \"openPullRequests\")",
+          "count": 1
+        },
+        {
+          "before": "        accessibilityState={{ selected }}\n        className={rowAppearance.className}",
+          "after": "        accessibilityState={{ selected }}\n        accessibilityActions={[{ name: \"agentIcon\", label: \"Customize agent icon\" }]}\n        onAccessibilityAction={(event) => {\n          if (event.nativeEvent.actionName === \"agentIcon\") editCrab();\n        }}\n        className={rowAppearance.className}",
+          "count": 1
+        },
+        {
+          "before": "    return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;",
+          "after": "    return (\n      <View style={rowAppearance.swipeContainerStyle}>\n        <Menu actions={[{ id: \"agent-icon\", title: \"Customize agent icon\", image: \"paintbrush\" }]}\n          onPressAction={editCrab} shouldOpenOnLongPress>\n          {rowContent(() => {})}\n        </Menu>\n      </View>\n    );",
+          "count": 1
+        }
+      ],
+      "afterSha256": "8d799957a0984bbb9316de122675b1d61946c31de6c3389bf96fbf1b26c3a46a"
+    },
+    {
       "path": "src/Stack.tsx",
       "beforeSha256": "7de23d8416c85a68b6619b63fa600bf77157097b2c9dc7d703d2668c9dbaac1c",
       "kind": "replace",
       "replacements": [
+        {
+          "before": "import { ThreadTerminalRouteScreen }",
+          "after": "import { AgentCrabSheet } from \"./features/crabs/AgentCrab\";\nimport { ThreadTerminalRouteScreen }",
+          "count": 1
+        },
+        {
+          "before": "    Thread: createNativeStackScreen({",
+          "after": "    AgentCrab: createNativeStackScreen({\n      screen: AgentCrabSheet,\n      options: sheetRoute({ detent: 0.85, android: \"fullScreen\" }),\n    }),\n    Thread: createNativeStackScreen({",
+          "count": 1
+        },
+        {
+          "before": "import { ThreadTerminalRouteScreen }",
+          "after": "import { MissionControlScreen } from \"./features/mission/MissionControlScreen\";\nimport { ThreadTerminalRouteScreen }",
+          "count": 1
+        },
+        {
+          "before": "    Thread: createNativeStackScreen({",
+          "after": "    MissionControl: createNativeStackScreen({\n      screen: MissionControlScreen,\n      options: pageRoute({ title: \"Mission Control\", header: \"solid\" }),\n    }),\n    Thread: createNativeStackScreen({",
+          "count": 1
+        },
         {
           "before": "import { ThreadTerminalRouteScreen } from \"./features/terminal/ThreadTerminalRouteScreen\";",
           "after": "import { ThreadTerminalRouteScreen } from \"./features/terminal/ThreadTerminalRouteScreen\";\nimport { ThreadPanesScreen } from \"./features/panes/ThreadPanesScreen\";",
@@ -660,7 +784,7 @@
           "count": 1
         }
       ],
-      "afterSha256": "28929d876781c344fc7abb95d29a3e4572cd8b1e071f38ef8726f9fd0a6b0141"
+      "afterSha256": "828a15f1810787adbb094292f5f1e0477595d06d2779abfce1eb9178e7a92b42"
     },
     {
       "path": "src/connection/platform.ts",
@@ -1160,12 +1284,22 @@
       "kind": "replace",
       "replacements": [
         {
+          "before": "import { useActiveNewTask }",
+          "after": "import { MissionControlEntry } from \"../mission/MissionControlScreen\";\nimport { useActiveNewTask }",
+          "count": 1
+        },
+        {
+          "before": "                ListEmptyComponent={listEmpty}",
+          "after": "                ListHeaderComponent={props.searchQuery.trim() ? null : <MissionControlEntry threads={threads} now={now} />}\n                ListEmptyComponent={listEmpty}",
+          "count": 2
+        },
+        {
           "before": "T3 Code",
           "after": "Blackcrab",
           "count": 1
         }
       ],
-      "afterSha256": "cfd3204c042ba40a91f59444db28088acd946dd363284ad0f836e5732bf99599"
+      "afterSha256": "2753978f03d5cdd1ab54963ab933b023cacac1f21d40f21d6dae468d218cee36"
     },
     {
       "path": "src/features/threads/LinkRequestCard.tsx",
@@ -1462,6 +1596,31 @@
       "path": "src/features/panes/ThreadPanesScreen.tsx",
       "template": "adapters/ThreadPanesScreen.tsx",
       "sha256": "c5d722605a8f137e3b0e3e0a7aa9523208b2041f7dae1af4f3da3227e8cd8baa"
+    },
+    {
+      "path": "src/features/crabs/crab.ts",
+      "template": "adapters/crab.ts",
+      "sha256": "fb3ff394bac7054916a74874ed875085762e01139643a06d4c4632f52353bf8c"
+    },
+    {
+      "path": "src/features/crabs/crabPreferences.ts",
+      "template": "adapters/crabPreferences.ts",
+      "sha256": "e2bd1a9c7185240c8ec638a4c41f1f9efd80cd60de2d66fb1241bd3ebd14e56a"
+    },
+    {
+      "path": "src/features/crabs/AgentCrab.tsx",
+      "template": "adapters/AgentCrab.tsx",
+      "sha256": "2d7eebcc7bc6ff506876c33fcdb7fe87d6a82eb15a42ca3b9b51ce74d798312b"
+    },
+    {
+      "path": "src/features/mission/MissionControlScreen.tsx",
+      "template": "adapters/MissionControlScreen.tsx",
+      "sha256": "e3ed5734f57dea57983a3df87f9a9226ea32b96fc217dc00dd9708e7092cfd5e"
+    },
+    {
+      "path": "src/features/mission/missionControl.ts",
+      "template": "adapters/missionControl.ts",
+      "sha256": "1b9ec907f6e58e8f5e70109fb065aad2c5d5d3d327df3ed3ce90e87fd0111feb"
     }
   ],
   "rootAdditions": [

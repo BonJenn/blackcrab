@@ -1,5 +1,54 @@
 # Blackcrab parity and release handoff
 
+## Production release preparation — 2026-12-31 Pacific
+
+The owner requested production merge, builds and release. Worktree
+`/private/tmp/blackcrab-prod-050`, branch `release/0.5.0`, service upgrade
+`8835bd3`, version and notes `853d9d9ee505eb16cbdbdc3ca0e8251aff8d99fa`,
+then this documentation commit. Review the stack in order. [#377](https://github.com/BonJenn/blackcrab/pull/377)
+targets stage, [#378](https://github.com/BonJenn/blackcrab/pull/378) starts on
+#377, and the release PR starts on #378. Find it with
+`gh pr list --state all --head release/0.5.0`. Validate each base, final
+diff, reviews and checks. Integrate each into stage, retargeting its child
+to stage after the parent merges. Then promote stage through a main PR.
+Before integration, main `de2e52f` and stage `a9ab184` had matching trees.
+
+Desktop 0.5.0 supersedes the installed and published 0.4.10. The new
+installer tests start with the published 0.4.10 Windows and Linux packages.
+See [service upgrades](service-upgrade.md) for the verified manifests.
+No managed host change. Reuse the verified Apple silicon service from
+`mac-release-040-v2llrqsa/workspace-0410-delivery/notarized-payloads/payloads/service-host`
+under the existing parity probes directory. Require host manifest
+`7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d`.
+The old 0.4.10 delivery directory contains workspace packaging and
+verification examples. Check all version, source and artifact references.
+Use an integrated commit reachable from stage with the identical production
+tree for the Mac producer and release dispatch. Follow scripts/macos-release
+for signed and notarized draft payloads, native lifecycle acceptance,
+installer checks and updater validation. Preserve the existing installation
+and service identity. Never reuse an old acceptance record.
+
+iOS 1.2.0 targets build 10. Apple listed 9 as the highest build and upload
+across all trains, with no pending upload, at 2026-12-31 23:58 UTC.
+Recheck immediately before archiving and uploading. Leave the existing
+1.1.1 (9) App Review submission intact. The internal group still includes
+the owner. Use the production main commit for the signed device archive.
+Verify version, build, all three targets, entitlements and signatures,
+then validate, upload and confirm processing and internal tester access.
+The previous build's signing certificate matched the expected fingerprint
+and expires 2027-09-25. Release preparation helpers and test logs are in
+`/private/tmp/blackcrab-release-050-plan` while present. The helpers have
+only been syntax checked. They require reviewed source and private inputs.
+
+Local checks passed with pinned tools, including npm ci, Tauri compatibility,
+npm run check, frontend production build, 160 root tests, 337 Rust library
+tests (15 ignored), four Linux installer harness tests, 44 release tests,
+mobile typecheck and 12 focused mobile tests. The initial shell needed
+`$HOME/.cargo/bin` on PATH. The full Rust suite exercised upgrade recognition.
+No local build, helper or QA app is running. No new release, tag, production
+install or upload yet. Complete native acceptance, normal Mac installation
+and owner TestFlight availability separately from parity validation.
+
 ## Agent crabs — 2026-12-31
 
 Worktree `/private/tmp/blackcrab-crabs-377`, branch `feature/agent-crabs`,

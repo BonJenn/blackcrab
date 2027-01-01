@@ -227,7 +227,7 @@ private final class Driver {
         } while ProcessInfo.processInfo.systemUptime < deadline
         // A failure can show which stage of the clean QA wizard was active.
         // Never record other applications or the service manager.
-        if let client, let workspace, workspace.isActive && !workspace.isTerminated,
+        if let client, let workspace, !workspace.isTerminated,
            launcher?.isTerminated == false, client.windows.firstMatch.exists,
            ["onboarding","add-project","local-folder","local-picker","folder-input","missing-live-project",
             "no-live-machine","open-mission-control","live-destination","previous-project-filter",
@@ -358,8 +358,30 @@ private final class Driver {
         try event("workspace-accessibility",["result":String(response.rawValue)])
         tick(2)
     }
+    private func dismissOptionalRequests() throws {
+        // Only refuse optional requests in this empty hosted GUI account.
+        // No permission or system setting is granted to either app.
+        try verifyCaptured()
+        for _ in 0..<3 {
+            guard let front=NSWorkspace.shared.frontmostApplication,
+                  let id=front.bundleIdentifier, id.hasPrefix("com.apple."),
+                  front.bundleURL?.path.hasPrefix("/System/Library/")==true else { break }
+            let system=XCUIApplication(bundleIdentifier:id)
+            let named=system.staticTexts.matching(NSPredicate(format:
+                "label CONTAINS[c] 'Blackcrab' OR value CONTAINS[c] 'Blackcrab' OR label CONTAINS[c] 't3' OR value CONTAINS[c] 't3'")).firstMatch
+            guard named.exists else { break }
+            let reject=system.buttons.matching(NSPredicate(format:
+                "title IN %@ OR label IN %@",["Don’t Allow","Don't Allow","Deny"],["Don’t Allow","Don't Allow","Deny"])).firstMatch
+            guard visible(reject) && reject.isEnabled else { break }
+            reject.click()
+            try event("optional-prompt-declined")
+            tick(1)
+        }
+        try focus(workspace)
+    }
     private func onboard() throws {
         try phase("local-onboarding")
+        try dismissOptionalRequests()
         try verifyCaptured()
         let began = ProcessInfo.processInfo.systemUptime
         var captured = false
@@ -430,11 +452,15 @@ private final class Driver {
     }
     private func addProject() throws -> Snapshot {
         try phase("adding-inert-project")
+        try dismissOptionalRequests()
         let add=button(client,"Add project")
         let later=button(client,"Not now")
         tick(3)
         if visible(later) { try press(later,"defer-connect"); tick(1) }
         try press(add,"add-project")
+        tick(1.5)
+        try verifyCaptured()
+        try capture(client.windows.firstMatch,"add-project-dialog")
         let folder=client.descendants(matching:.any).matching(NSPredicate(format:
             "label BEGINSWITH %@ OR title BEGINSWITH %@ OR value BEGINSWITH %@",
             "Local folder","Local folder","Local folder")).firstMatch
@@ -452,7 +478,7 @@ private final class Driver {
         }
         if !drives.exists && !initial.exists { try press(folder,"choose-local-folder") }
         try wait("local-picker",seconds:20) { drives.exists || initial.exists }
-        try require(workspace?.isActive == true,"picker-focus")
+        try require(workspace?.isActive == true || client.state == .runningForeground,"picker-focus")
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         try require(pasteboard.setString(project.path,forType:.string),"set-qa-path")
@@ -462,7 +488,7 @@ private final class Driver {
         let probe = NSPredicate(format:"value == %@ OR value == %@",project.path,project.path+"/")
         let path = client.descendants(matching:.any).matching(probe).firstMatch
         try wait("folder-input",seconds:12) { path.exists }
-        try require(workspace?.isActive == true,"folder-focus")
+        try require(workspace?.isActive == true || client.state == .runningForeground,"folder-focus")
         client.typeKey(.return,modifierFlags:.command)
         try phase("checking-project-record")
         let deadline = ProcessInfo.processInfo.systemUptime + 35
@@ -490,10 +516,10 @@ private final class Driver {
     private func quit() throws {
         try verifyCaptured()
         try focus(workspace)
-        // The default keyboard shortcut requires a hold. Use the real menu.
-        let menu=client.menuBars.firstMatch.menuBarItems.matching(NSPredicate(format:"title ==[c] %@","Blackcrab")).firstMatch
+        let menu=client.menuBars.firstMatch.menuBarItems.matching(NSPredicate(format:"title IN %@",["Blackcrab","Blackcrab (Beta)"])).firstMatch
         try press(menu,"workspace-menu")
-        try press(client.menuItems["Quit Blackcrab"],"workspace-quit")
+        let exitItem=client.menuItems.matching(NSPredicate(format:"title IN %@",["Quit Blackcrab","Quit Blackcrab (Beta)"])).firstMatch
+        try press(exitItem,"workspace-quit")
         try wait("normal-quit",seconds:45) {
             self.workspace?.isTerminated == true && self.launcher?.isTerminated == true && self.noOwners()
         }

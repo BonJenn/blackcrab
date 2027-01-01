@@ -1,3 +1,15 @@
+Continue desktop 0.4.11 in /private/tmp/blackcrab-0411-service on
+fix/macos-service-stop-0411 (implementation 85c57d3). Read the top checkpoint
+in docs/agent-handoff.md first. PRs #377 through #382 merged. Draft 506078302
+opens but cannot restart or uninstall the service on macOS 15. Keep it private.
+Check portable workflow 53082822858 and handles 62477 and 82711. Integrate
+the service correction through stage and main and verify identical trees.
+Build a fresh draft, test the exact signed app on disposable Macs, verify the
+installers, then publish, verify, install safely and finish the site release.
+Keep iOS 1.1.1 (9) unchanged and preserve live sessions. Earlier checkpoints follow.
+
+---
+
 Continue the desktop 0.4.11 startup correction in /private/tmp/blackcrab-0411-runtime
 on fix/macos-live-runtime-0411 (implementation 7a699f3). Read the top checkpoint
 of docs/agent-handoff.md first. PRs #377 through #380 merged. The initial Mac

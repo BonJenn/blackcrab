@@ -9,15 +9,16 @@ No new iOS build number has been used. Future uploads must check Apple for
 a free build number, even when the marketing version stays the same.
 
 Worktree `/private/tmp/blackcrab-prod-050` on `release/0.5.0`.
-Service upgrades `8835bd3`, desktop version `853d9d9`, checkpoint `0e77e81`,
-then the desktop-only correction. [#377](https://github.com/BonJenn/blackcrab/pull/377)
+The existing branch name keeps the open PR intact. Service upgrades
+`8835bd3` and desktop-only correction `e35c253` precede the 0.4.11 change. [#377](https://github.com/BonJenn/blackcrab/pull/377)
 merged to stage as `8cdc01b8` with all 18 checks passing.
 [#378](https://github.com/BonJenn/blackcrab/pull/378) now targets stage.
 After validating and merging it, retarget [#379](https://github.com/BonJenn/blackcrab/pull/379)
 from feature/agent-crabs to stage. Check the final diff, reviews, base and CI
 for each PR before promoting the integrated tree to main.
 
-Desktop 0.5.0 supersedes the installed and published 0.4.10. The new
+The owner selected desktop **0.4.11**, following the installed and published
+0.4.10. Use `v0.4.11` for the tag and [release notes](releases/v0.4.11.md). The new
 installer tests start with the published 0.4.10 Windows and Linux packages.
 See [service upgrades](service-upgrade.md) for the verified manifests.
 No managed host change. Reuse the verified Apple silicon service from

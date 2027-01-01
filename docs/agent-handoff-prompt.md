@@ -1,5 +1,6 @@
-Continue the production desktop 0.5.0 release in /private/tmp/blackcrab-prod-050
-on release/0.5.0. Read the production checkpoint in docs/agent-handoff.md.
+Continue the production desktop 0.4.11 release in /private/tmp/blackcrab-prod-050
+on the existing release/0.5.0 branch. The owner selected tag v0.4.11.
+Read the production checkpoint in docs/agent-handoff.md.
 The owner clarified that an iOS build is optional. Keep iOS at 1.1.1 and
 leave build 9 and the existing App Review submission untouched. No iOS upload
 is planned. #377 merged to stage as 8cdc01b8. Validate and merge #378, then

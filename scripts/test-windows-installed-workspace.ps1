@@ -3,7 +3,7 @@
 # launcher feature or agent prompt is used. The launcher sets up and starts the
 # background service and opens the workspace by itself.
 #
-# -Seed <setup.exe> installs the published 0.4.4, opens it once so that it sets
+# -Seed <setup.exe> installs the published 0.4.10, opens it once so that it sets
 # up and starts its background service, and records that service's identity in
 # -SeedRecord. A later run with -Report and the same -SeedRecord then opens the
 # candidate over that installation and checks the service was upgraded with
@@ -11,7 +11,7 @@
 param([string]$Report, [string]$Seed, [string]$SeedRecord)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable GitHub Windows runner required' }
-$released = [ordered]@{ version = '0.4.4'; sha256 = '9afeb41f161e5281b1f1b0cda2667e93c99496dcfbe63fd90b0d0d5b1b9f91bb'; manifest = '54e12d14ab2455530dbce83c3028940595eed637181514264059087610097648' }
+$released = [ordered]@{ version = '0.4.10'; sha256 = 'a53ac8750bb4efbbf677cbab8041dcce05a0908f6d4fab624554383053f8f6a3'; manifest = '36cb4b8b6646c4ccdfa621ca17addcb249e39eefcb34f2a122fb4b9d343d20a4' }
 $appData = Join-Path $env:APPDATA 'com.bonjenn.blackcrab'
 # Test launches must not send product events to the real analytics endpoint.
 $env:BLACKCRAB_ANALYTICS = 'off'

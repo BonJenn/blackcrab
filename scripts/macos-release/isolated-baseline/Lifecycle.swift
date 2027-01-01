@@ -461,23 +461,21 @@ private final class Driver {
         tick(1.5)
         try verifyCaptured()
         try capture(client.windows.firstMatch,"add-project-dialog")
-        let folder=client.descendants(matching:.any).matching(NSPredicate(format:
-            "label BEGINSWITH %@ OR title BEGINSWITH %@ OR value BEGINSWITH %@",
-            "Local folder","Local folder","Local folder")).firstMatch
+        try event("focus-info",["client":String(client.state.rawValue),"workspace":String(workspace?.isActive==true),
+            "foreground":NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.hasPrefix("com.apple.")==true ? NSWorkspace.shared.frontmostApplication!.bundleIdentifier! : "other"])
         let drives = match(client,.any,"External drives")
         let initial = match(client,.any,"~/")
-        var dismissed=false
-        try wait("local-folder",seconds:25) {
-            if self.visible(later) && !dismissed {
-                dismissed=true
-                later.click()
-                self.tick(1)
-                if !folder.exists && !drives.exists { try self.press(add,"retry-add") }
-            }
-            return self.visible(folder) || drives.exists || initial.exists
-        }
-        if !drives.exists && !initial.exists { try press(folder,"choose-local-folder") }
-        try wait("local-picker",seconds:20) { drives.exists || initial.exists }
+        try verifyCaptured()
+        guard client.state == .runningForeground || workspace?.isActive == true else { throw ProbeFailure.unavailable("search-focus") }
+        // Narrow the project source list to the one local folder command.
+        client.typeText("Local folder")
+        tick(0.8)
+        try capture(client.windows.firstMatch,"folder-command")
+        client.typeKey(.return,modifierFlags:[])
+        tick(1.2)
+        try capture(client.windows.firstMatch,"folder-chooser")
+        try wait("local-picker",seconds:15) { drives.exists || initial.exists }
+        try verifyCaptured()
         try require(workspace?.isActive == true || client.state == .runningForeground,"picker-focus")
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
@@ -516,9 +514,9 @@ private final class Driver {
     private func quit() throws {
         try verifyCaptured()
         try focus(workspace)
-        let menu=client.menuBars.firstMatch.menuBarItems.matching(NSPredicate(format:"title IN %@",["Blackcrab","Blackcrab (Beta)"])).firstMatch
+        let menu=client.menuBars.firstMatch.menuBarItems.matching(NSPredicate(format:"title IN %@",["Blackcrab","Blackcrab (Beta)","Blackcrab Beta"])).firstMatch
         try press(menu,"workspace-menu")
-        let exitItem=client.menuItems.matching(NSPredicate(format:"title IN %@",["Quit Blackcrab","Quit Blackcrab (Beta)"])).firstMatch
+        let exitItem=client.menuItems.matching(NSPredicate(format:"title IN %@",["Quit Blackcrab","Quit Blackcrab (Beta)","Quit Blackcrab Beta"])).firstMatch
         try press(exitItem,"workspace-quit")
         try wait("normal-quit",seconds:45) {
             self.workspace?.isTerminated == true && self.launcher?.isTerminated == true && self.noOwners()

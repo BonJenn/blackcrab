@@ -1,3 +1,18 @@
+import Foundation
+import Vision
+func readScreen(_ data:Data) throws -> [(String,CGRect)] {
+    let read=VNRecognizeTextRequest()
+    read.recognitionLevel = .accurate
+    read.usesLanguageCorrection = false
+    read.recognitionLanguages = ["en-US"]
+    read.minimumTextHeight = 0.006
+    try VNImageRequestHandler(data:data,options:[:]).perform([read])
+    return (read.results ?? []).compactMap { result in
+        guard let text=result.topCandidates(1).first?.string else {return nil}
+        return (text,result.boundingBox)
+    }
+}
+
 import AppKit
 import ApplicationServices
 import CryptoKit
@@ -435,27 +450,65 @@ private final class Driver {
     private func mission(_ connected: Int, capture name: String? = nil, catalog: Bool = false) throws {
         try verifyCaptured()
         try focus(workspace)
-        let issues = button(client,"Issues")
-        if !visible(issues) { try press(button(client,"Mission Control"),"open-mission-control") }
-        tick(0.8)
-        let count = match(client,.staticText,"\(connected) connected")
-        try wait(connected == 1 ? "no-live-machine":"client-remained-connected",seconds:85) {
-            self.visible(issues) && count.exists
+        try phase("checking-"+(name ?? "reuse"))
+        let window = client.windows.firstMatch
+        typealias Line = (String,CGRect)
+        func screen() throws -> [Line] {
+            try self.verifyCaptured()
+            try require(window.exists && window.frame.width>500 && window.frame.height>350,"missing-client-window")
+            return try readScreen(window.screenshot().pngRepresentation)
+        }
+        func shown(_ lines:[Line],_ text:String) -> Bool {
+            lines.contains { $0.0.contains(text) }
+        }
+        func click(_ label:String, _ lines:[Line]) throws -> Bool {
+            guard let line = lines.first(where: {
+                $0.0.contains(label) && $0.0.count <= label.count+5
+            }) else { return false }
+            try self.verifyCaptured()
+            let region=line.1
+            window.coordinate(withNormalizedOffset:CGVector(dx:region.midX,dy:1-region.midY)).click()
+            return true
+        }
+        let openButton=button(client,"Mission Control")
+        if visible(openButton) { openButton.click() }
+        else {
+            try wait("open-mission-control",seconds:60) {
+                let lines=try screen()
+                if shown(lines,"Model Arena") && shown(lines,"Issues") { return true }
+                return try click("Mission Control",lines)
+            }
+        }
+        tick(1)
+        let expectedCount="\(connected) connected"
+        var menu:[Line]=[]
+        try wait(connected == 1 ? "no-live-machine":"client-remained-connected",seconds:90) {
+            menu=try screen()
+            return shown(menu,"Mission Control") && shown(menu,"Issues") && shown(menu,"Model Arena")
+                 && (shown(menu,expectedCount) || self.match(self.client,.any,expectedCount).exists)
         }
         if catalog {
-            try press(issues,"open-issues")
-            tick(0.8)
-            let choice = NSPredicate(format:"value CONTAINS %@ OR label CONTAINS %@ OR title CONTAINS %@",project.path,project.path,project.path)
-            let picker = client.descendants(matching:.popUpButton).matching(choice).firstMatch
-            let combo = client.descendants(matching:.comboBox).matching(choice).firstMatch
-            try wait("live-destination",seconds:20) { self.visible(picker) || self.visible(combo) }
-            try require(count.exists,"connection-dropped")
-            if let name { try capture(visible(picker) ? picker : combo, name) }
-        } else if let name {
-            try capture(count,name)
+            let issues=button(client,"Issues")
+            if visible(issues) { issues.click() }
+            else { try require(try click("Issues",menu),"issues-target") }
+            tick(1)
+            try wait("live-destination",seconds:30) {
+                let lines=try screen()
+                let ax=self.client.debugDescription
+                let destination = shown(lines,"Destination project") || ax.contains("Destination project")
+                let active=shown(lines,expectedCount) || ax.contains(expectedCount)
+                let path=shown(lines,project.path) || ax.contains(project.path)
+                return active && destination && path
+            }
+            try require(try projectDigest()==self.expected?.catalog,"changed-visible-catalog")
         }
+        if let name { try capture(window,name) }
         client.typeKey(.escape,modifierFlags:[])
-        try wait("close-mission-control",seconds:12) { !issues.exists }
+        tick(0.8)
+        try wait("close-mission-control",seconds:18) {
+            let lines=try screen()
+            return !shown(lines,"Model Arena") && shown(lines,"Mission Control")
+        }
     }
     private func addProject() throws -> Snapshot {
         try phase("adding-inert-project")

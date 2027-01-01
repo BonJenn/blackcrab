@@ -84,6 +84,58 @@ async fn control_lease(root:&Path)->Result<File,String>{
         Err(_)=>return Err("Another background-service operation is active; refresh after it completes".into()),
     }}
 }
+// On macOS 15 launchctl rejects "bootout --wait". A successful plain
+// bootout can remove the registration before the issuer releases its lock.
+// This is only a readiness probe. The authoritative journal, binding, and
+// lock checks still run before changing the installation.
+fn issuer_busy(root: &Path) -> Result<bool, String> {
+    let file = match OpenOptions::new().read(true).write(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(root.join("service-owner.lock"))
+    {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(_) => return Err(invalid()),
+    };
+    let meta = file.metadata().map_err(|_| invalid())?;
+    if !meta.is_file() || meta.uid() != unsafe { libc::geteuid() }
+        || meta.nlink() != 1 || meta.mode() & 0o777 != 0o600
+    {
+        return Err(invalid());
+    }
+    match file.try_lock() {
+        Ok(()) => Ok(false),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(true),
+        Err(_) => Err(invalid()),
+    }
+}
+
+#[derive(PartialEq, Eq)]
+enum StopState { Registered, Draining, Stopped }
+
+async fn wait_for_shutdown<F, Fut>(deadline: tokio::time::Instant, mut observe: F) -> Result<(), String>
+where
+    F: FnMut(Duration) -> Fut,
+    Fut: std::future::Future<Output = Result<StopState, String>>,
+{
+    let mut removed = false;
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err("The service manager has not confirmed shutdown".into());
+        }
+        // Let the bounded manager call reap its own child even on timeout.
+        match observe(remaining).await? {
+            StopState::Registered if removed => return Err(invalid()),
+            StopState::Registered => {}
+            StopState::Draining => removed = true,
+            StopState::Stopped => return Ok(()),
+        }
+        let next = tokio::time::Instant::now() + Duration::from_millis(200);
+        tokio::time::sleep_until(next.min(deadline)).await;
+    }
+}
+
 impl ServiceUnitPlan {
     pub(super) async fn from_host(host: &ManagedHost) -> Result<Self, String> {
         let _operation = host.operation.lock().await;
@@ -237,9 +289,12 @@ impl ServiceUnitPlan {
         Ok(true)
     }
     pub(super) async fn registration(&self)->Result<Registration,String>{
+        self.registration_with_timeout(Duration::from_secs(5)).await
+    }
+    async fn registration_with_timeout(&self, timeout: Duration) -> Result<Registration, String> {
         let installed=self.read_owned_unit()?.is_some();
         let requests=self.requests(Action::Status);
-        let output=manager_io::launchctl(&requests[0],Path::new(&self.document.working_directory),Duration::from_secs(5)).await?;
+        let output=manager_io::launchctl(&requests[0],Path::new(&self.document.working_directory),timeout).await?;
         let loaded=self.registered_output(output.status.code(),&output.stdout,&output.stderr)?;
         if loaded&&!installed{return Err(invalid());}
         Ok(Registration{installed,loaded})
@@ -272,29 +327,61 @@ impl ServiceUnitPlan {
         if !output.status.success(){return Err("The service manager did not complete the requested operation".into());}
         Ok(())
     }
+    async fn verify_plan(&self, host: &ManagedHost) -> Result<(), String> {
+        let _lease = host.lease().await?;
+        let current = host.read_config()?.ok_or_else(invalid)?;
+        if serde_json::to_value(&current).map_err(io_error)? != serde_json::to_value(&self.configuration).map_err(io_error)?
+            || service_issuer::control_generation(host, &current)? != self.generation
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+    fn verify_unit(&self, unit: Option<&[u8]>) -> Result<(), String> {
+        if self.read_owned_unit()?.as_deref() != unit { return Err(invalid()); }
+        Ok(())
+    }
+    async fn confirm_stopped(&self, unit: Option<&[u8]>) -> Result<Registration, String> {
+        let result = self.registration().await?;
+        if result.loaded || result.installed != unit.is_some() { return Err(invalid()); }
+        self.verify_unit(unit)?;
+        Ok(result)
+    }
+    async fn stop_loaded(&self, unit: &[u8]) -> Result<(), String> {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(130);
+        // Only one mutation. A timeout or an unknown status must not cause
+        // another bootout against a possibly new occupant of the same label.
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        self.checked_step(&self.requests(Action::Stop)[0], remaining).await?;
+        wait_for_shutdown(deadline, |remaining| async move {
+            self.verify_unit(Some(unit))?;
+            if self.registration_with_timeout(remaining.min(Duration::from_secs(5))).await?.loaded {
+                return Ok(StopState::Registered);
+            }
+            if issuer_busy(&self.root)? { return Ok(StopState::Draining); }
+            Ok(StopState::Stopped)
+        }).await
+    }
     pub(super) async fn apply(&self,action:Action)->Result<Registration,String>{
         let _control=control_lease(&self.root).await?;
         let host=ManagedHost::new(self.root.clone());
-        {
-            let _lease=host.lease().await?;
-            let current=host.read_config()?.ok_or_else(invalid)?;
-            if serde_json::to_value(&current).map_err(io_error)?!=serde_json::to_value(&self.configuration).map_err(io_error)?
-                || service_issuer::control_generation(&host,&current)?!=self.generation{return Err(invalid());}
-        }
+        self.verify_plan(&host).await?;
         // No configuration lease is held while launchd starts/stops an issuer.
         let mut registration=self.registration().await?;
         if action==Action::Status{return Ok(registration);}
         if matches!(action,Action::Stop|Action::Restart|Action::Uninstall){
-            if registration.loaded{
-                for args in self.requests(Action::Stop){self.checked_step(&args,Duration::from_secs(130)).await?;}
-                registration=self.registration().await?;
-                if registration.loaded{return Err("The service manager has not confirmed shutdown".into());}
+            let unit = self.read_owned_unit()?;
+            if registration.installed != unit.is_some() { return Err(invalid()); }
+            if registration.loaded {
+                self.stop_loaded(unit.as_deref().ok_or_else(invalid)?).await?;
             }
             service_issuer::require_stopped_for_control(&host,&self.configuration)?;
+            self.verify_plan(&host).await?;
+            registration = self.confirm_stopped(unit.as_deref()).await?;
             if action==Action::Uninstall{
-                if registration.installed{
-                    let Some(unit)=self.read_owned_unit()? else {return Err(invalid());};
+                if let Some(unit) = unit {
                     retain_search_path(&self.root,&unit)?;
+                    self.verify_unit(Some(&unit))?;
                     fs::remove_file(&self.unit_path).map_err(io_error)?;
                     File::open(self.unit_path.parent().ok_or_else(invalid)?).and_then(|file|file.sync_all()).map_err(io_error)?;
                 }
@@ -312,19 +399,17 @@ impl ServiceUnitPlan {
         if !registration.loaded {
             service_issuer::require_stopped_for_control(&host, &self.configuration)?;
             self.upgrade_permission_identity()?;
-            service_issuer::refresh_bundled_issuer(&host, &self.configuration)?;
+        } else {
+            return Ok(registration);
         }
-        if registration.loaded{return Ok(registration);}
+        let unit = self.read_owned_unit()?.ok_or_else(invalid)?;
+        service_issuer::refresh_bundled_issuer(&host, &self.configuration)?;
         service_issuer::require_stopped_for_control(&host,&self.configuration)?;
+        self.confirm_stopped(Some(&unit)).await?;
         let requests=self.requests(Action::Start);
         for args in &requests{self.checked_step(args,Duration::from_secs(30)).await?;}
-        let result=self.registration().await;
-        if result.is_err(){
-            // Bootstrap succeeded from an absent slot under this retained plan.
-            // Roll back only that newly created registration, never a discovered PID.
-            for args in self.requests(Action::Stop){let _=self.checked_step(&args,Duration::from_secs(130)).await;}
-        }
-        result
+        // A failed ownership check cannot authorize booting out the label.
+        self.registration().await
     }
     pub(super) fn requests(&self, action: Action) -> Vec<Vec<String>> {
         let target = format!("{}/{}", self.domain, LABEL);
@@ -332,8 +417,8 @@ impl ServiceUnitPlan {
         match action {
             Action::Status => vec![vec!["print".into(), target]],
             Action::Install | Action::Start => start(),
-            Action::Stop | Action::Uninstall => vec![vec!["bootout".into(), "--wait".into(), target]],
-            Action::Restart => { let mut requests = vec![vec!["bootout".into(), "--wait".into(), target.clone()]];requests.extend(start());requests },
+            Action::Stop | Action::Uninstall => vec![vec!["bootout".into(), target]],
+            Action::Restart => { let mut requests = vec![vec!["bootout".into(), target.clone()]];requests.extend(start());requests },
             // Handled before this plan exists; it has no launchd request of its own.
             Action::Upgrade => Vec::new(),
         }
@@ -411,11 +496,51 @@ mod tests {
     #[test]
     fn manager_requests_use_only_fixed_service_targets_without_pid_authority() {
         let plan = plan();
-        assert_eq!(plan.requests(Action::Stop),vec![vec!["bootout","--wait","gui/501/com.blackcrab.desktop.managed.service"]]);
-        assert_eq!(plan.requests(Action::Restart).len(),3);
+        assert_eq!(plan.requests(Action::Stop),vec![vec!["bootout","gui/501/com.blackcrab.desktop.managed.service"]]);
+        assert_eq!(plan.requests(Action::Restart),
+            [plan.requests(Action::Stop), plan.requests(Action::Start)].concat());
         assert_eq!(plan.requests(Action::Install),plan.requests(Action::Start));
         assert_eq!(plan.requests(Action::Uninstall),plan.requests(Action::Stop));
         assert_eq!(plan.requests(Action::Status),vec![vec!["print","gui/501/com.blackcrab.desktop.managed.service"]]);
+    }
+    #[tokio::test]
+    async fn shutdown_waits_for_registration_and_issuer_without_replaying_bootout() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(!issuer_busy(root.path()).unwrap());
+        let lock = crate::managed_payload::owned_lock(&root.path().join("service-owner.lock"), true).unwrap();
+        assert!(issuer_busy(root.path()).unwrap());
+        drop(lock);
+        assert!(!issuer_busy(root.path()).unwrap());
+        let mut states = [StopState::Registered, StopState::Draining, StopState::Stopped].into_iter();
+        wait_for_shutdown(tokio::time::Instant::now()+Duration::from_secs(5), |_| {
+            std::future::ready(Ok(states.next().unwrap()))
+        }).await.unwrap();
+        assert!(states.next().is_none());
+    }
+    #[tokio::test]
+    async fn shutdown_refuses_replacement_unknown_status_and_stalled_issuer() {
+        let mut states = [StopState::Draining, StopState::Registered].into_iter();
+        assert!(wait_for_shutdown(tokio::time::Instant::now()+Duration::from_secs(5), |_| {
+            std::future::ready(Ok(states.next().unwrap()))
+        }).await.is_err());
+        assert_eq!(wait_for_shutdown(tokio::time::Instant::now()+Duration::from_secs(5), |_| {
+            std::future::ready(Err(invalid()))
+        }).await.unwrap_err(), invalid());
+        assert!(wait_for_shutdown(tokio::time::Instant::now()+Duration::from_millis(40), |_| {
+            std::future::ready(Ok(StopState::Draining))
+        }).await.unwrap_err().contains("not confirmed"));
+    }
+    #[test]
+    fn shutdown_refuses_a_substituted_owner_lock() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("service-owner.lock");
+        let other = root.path().join("other");
+        fs::write(&other, b"").unwrap();
+        std::os::unix::fs::symlink(&other, &file).unwrap();
+        assert!(issuer_busy(root.path()).is_err());
+        fs::remove_file(&file).unwrap();
+        fs::hard_link(&other, &file).unwrap();
+        assert!(issuer_busy(root.path()).is_err());
     }
     #[tokio::test]
     async fn overlapping_requests_wait_for_the_retained_control_lease(){
@@ -433,6 +558,15 @@ mod tests {
         let history=root.join("history");write_new(&history,b"retained workspace history").unwrap();
         plan.publish_unit().unwrap();let original=fs::read(&plan.unit_path).unwrap();
         plan.publish_unit().unwrap();assert_eq!(fs::read(&plan.unit_path).unwrap(),original);
+        plan.verify_unit(Some(&original)).unwrap();
+        assert!(plan.verify_unit(None).is_err());
+        let mut replacement = plan.document.clone();
+        replacement.environment_variables.insert("PATH".into(), "/another/bin".into());
+        let mut changed = Vec::new();
+        plist::to_writer_xml(&mut changed, &replacement).unwrap();
+        fs::write(&plan.unit_path, &changed).unwrap();
+        assert_eq!(plan.read_owned_unit().unwrap(), Some(changed));
+        assert!(plan.verify_unit(Some(&original)).is_err());
         let mut foreign=plan.document.clone();foreign.program_arguments[0]="/foreign/runtime".into();
         let foreign=encode(&foreign);fs::write(&plan.unit_path,&foreign).unwrap();
         assert!(plan.publish_unit().is_err());assert_eq!(fs::read(&plan.unit_path).unwrap(),foreign);

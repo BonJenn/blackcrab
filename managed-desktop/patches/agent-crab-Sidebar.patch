@@ -1,0 +1,122 @@
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -1,3 +1,4 @@
++import { CrabEditor, type CrabTarget } from "./crabs/AgentCrab";
+ import { MissionControl } from "./mission/MissionControl";
+ import { SidebarSubagents } from "./sidebar/SidebarSubagents";
+ import { attachSidebarTree } from "../lib/sidebarTree";
+@@ -997,6 +998,7 @@
+   const boringSidebarEnabled = useBoringSidebarEnabled();
+   const legacySidebarEnabled = useClientSettings((settings) => settings.legacySidebarEnabled);
+   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
++  const [crabTarget, setCrabTarget] = useState<CrabTarget | null>(null);
+   const newThreadContext = useHandleNewThread();
+   // Row callbacks capture only the handler; the rest of the context changes with the route.
+   const { handleNewThread } = newThreadContext;
+@@ -2634,46 +2636,54 @@
+           ) ?? null;
+         const clicked = await settlePromise(() =>
+           api.contextMenu.show(
+-            buildThreadActionMenuItems({
+-              canOperate: readEnvironmentScope(
+-                threadRef.environmentId,
+-                AuthOrchestrationOperateScope,
+-              ),
+-              canOpenInPane: canAddPane(routeThreadRef),
+-              canOpenInWindow: canOpenThreadWindow(),
+-              branch: thread.branch ?? null,
+-              // An archived project is not a filter choice.
+-              projectFilter:
+-                threadProjectGroup && !threadProjectGroup.archived
+-                  ? {
+-                      label: threadProjectGroup.displayName,
+-                      isActive: projectScopeKeys.includes(threadProjectGroup.projectKey),
+-                    }
+-                  : null,
+-              isPinned,
+-              isSettled,
+-              autoSettleEnabled: thread.autoSettleDisabledAt == null,
+-              isSnoozed,
+-              canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
+-              isRegeneratingTitle,
+-              isRunning: !threadRuntimeCanArchive(thread.runtime),
+-              canShareWithGuest: appAtomRegistry.get(
+-                canShareWithGuestAtom(threadRef.environmentId),
+-              ),
+-              canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+-              supports: {
+-                settlement: configLoaded,
+-                autoSettleOptOut: supportsAutoSettleOptOut,
+-                snooze: configLoaded,
+-                pinning: configLoaded,
+-                titleRegeneration: configLoaded,
+-              },
+-              snoozePresets,
+-            }),
++            [
++              ...buildThreadActionMenuItems({
++                canOperate: readEnvironmentScope(
++                  threadRef.environmentId,
++                  AuthOrchestrationOperateScope,
++                ),
++                canOpenInPane: canAddPane(routeThreadRef),
++                canOpenInWindow: canOpenThreadWindow(),
++                branch: thread.branch ?? null,
++                // An archived project is not a filter choice.
++                projectFilter:
++                  threadProjectGroup && !threadProjectGroup.archived
++                    ? {
++                        label: threadProjectGroup.displayName,
++                        isActive: projectScopeKeys.includes(threadProjectGroup.projectKey),
++                      }
++                    : null,
++                isPinned,
++                isSettled,
++                autoSettleEnabled: thread.autoSettleDisabledAt == null,
++                isSnoozed,
++                canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
++                isRegeneratingTitle,
++                isRunning: !threadRuntimeCanArchive(thread.runtime),
++                canShareWithGuest: appAtomRegistry.get(
++                  canShareWithGuestAtom(threadRef.environmentId),
++                ),
++                canTurnIntoProject: canTurnThreadIntoProject(threadRef),
++                supports: {
++                  settlement: configLoaded,
++                  autoSettleOptOut: supportsAutoSettleOptOut,
++                  snooze: configLoaded,
++                  pinning: configLoaded,
++                  titleRegeneration: configLoaded,
++                },
++                snoozePresets,
++              }),
++              { id: "agent-crab" as const, label: "Customize crab…" },
++            ],
+             position,
+           ),
+         );
+         if (clicked._tag === "Failure" || clicked.value === null) return;
++        if (clicked.value === "agent-crab") {
++          const { id, title, environmentId, projectId } = thread;
++          setCrabTarget({ id, title, environmentId, projectId });
++          return;
++        }
+         if (threadActionRequiresOperate(clicked.value) && !checkThreadOperations([thread])) return;
+         if (clicked.value?.startsWith("snooze:")) {
+           const preset =
+@@ -3007,6 +3017,7 @@
+   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+   return (
+     <>
++      {crabTarget ? <CrabEditor thread={crabTarget} close={() => setCrabTarget(null)} /> : null}
+       <ThreadContextDragGhost />
+       <SidebarChromeHeader isElectron={isElectron} />
+       <SidebarContent
+@@ -3479,6 +3490,7 @@
+                           <Fragment key={threadKey}>
+                             {row}
+                             <SidebarSubagents
++                              projectId={thread.projectId}
+                               activeFamily={routeRowThreadKey === threadKey}
+                               parent={scopeThreadRef(thread.environmentId, thread.id)}
+                               shells={childrenByParent.get(threadKey) ?? EMPTY_THREADS}

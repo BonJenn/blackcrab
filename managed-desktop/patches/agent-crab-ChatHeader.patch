@@ -1,0 +1,25 @@
+--- a/apps/web/src/components/chat/ChatHeader.tsx
++++ b/apps/web/src/components/chat/ChatHeader.tsx
+@@ -1,3 +1,4 @@
++import { CrabButton } from "../crabs/AgentCrab";
+ import {
+   AuthOrchestrationOperateScope,
+   type EnvironmentId,
+@@ -369,6 +370,17 @@
+           </>
+         ) : null}
+         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
++          {isServerThread && activeProject && renamingTitle === null ? (
++            <CrabButton
++              key={JSON.stringify([activeThreadEnvironmentId, activeThreadId])}
++              thread={{
++                id: activeThreadId,
++                environmentId: activeThreadEnvironmentId,
++                projectId: activeProject.id,
++                title: activeThreadTitle,
++              }}
++            />
++          ) : null}
+           {renamingTitle !== null ? (
+             <input
+               autoFocus

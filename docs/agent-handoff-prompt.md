@@ -1,3 +1,14 @@
+Continue agent crabs in /private/tmp/blackcrab-crabs-377 on feature/agent-crabs,
+implementation cb8375a plus this docs checkpoint. Read the top checkpoint in
+docs/agent-handoff.md and docs/mission-control.md. Check the feature PR and
+its Mission Control parent #377. Validate and merge the parent to stage before
+integrating the child. Verify both current bases, reviews, checks and diffs.
+No local build running. The temporary Apple silicon workspace under
+/private/tmp/bc375-build/crab-icons passed packaging and signature checks.
+It needs its launcher. Device checks, full acceptance, normal Mac installation
+and iOS TestFlight delivery are pending. Preserve the main checkout and
+existing sessions. Earlier checkpoints follow.
+
 Continue the Mission Control stage PR in /private/tmp/blackcrab-mission-375
 on feature/mission-control, implementation 896490a with a docs-only follow-up.
 Read the 2026-12-31 checkpoint and docs/mission-control.md. Check the PR,

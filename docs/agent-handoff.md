@@ -1,5 +1,34 @@
 # Blackcrab parity and release handoff
 
+## Agent crabs — 2026-12-31
+
+Worktree `/private/tmp/blackcrab-crabs-377`, branch `feature/agent-crabs`,
+implementation `cb8375a07fd12ff3d48e3c7aad582d7f060f618c`. The next commit
+records this checkpoint only. Based on [Mission Control #377](https://github.com/BonJenn/blackcrab/pull/377)
+at `03c8c6ec70b14506b7021625604ac351acb4001b`. Find the child with
+`gh pr list --state all --head feature/agent-crabs`. Inspect both current
+bases, final diffs, checks and reviews. Integrate #377 into stage first,
+then check the child targets stage with only the icon changes before merging.
+See [Agent crabs](mission-control.md#agent-crabs) for controls and the
+per-device preference boundary.
+
+The authenticated 409-record production graph built the Apple silicon
+workspace at the temporary path `/private/tmp/bc375-build/crab-icons`.
+Manifest SHA-256 `b85253b1e6b86a27b696764c06ce12caeb1949ad415d678cadf47934f3e30806`.
+The desktop and web types, inventory, packaged registry comparison and
+strict ad hoc signature checks passed. A first Chromium check found that
+the storage warning was stale. The editor now subscribes to that state.
+All nine Mission Control and picker Chromium cases, 12 upstream Chromium
+regressions and 172 desktop and identity tests passed. Mobile types,
+210 mobile tests (one skipped), 102 activation tests, 42 experience tests
+and consumer verification passed. No local build or owned app is running.
+
+The inner workspace needs its launcher. Preserve the existing installation,
+sessions and data. Native device behavior is unverified. Validate the
+picker in a fresh profile, including custom icon restoration and reload.
+Full parity acceptance, current normal Mac installation and an iOS build
+available in TestFlight remain outstanding. No release or upload here.
+
 ## Mission Control — 2026-12-31
 
 The owner requested the five top recommendations from the Orca comparison.

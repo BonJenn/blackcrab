@@ -1,3 +1,14 @@
+Continue the production desktop 0.4.11 release in /private/tmp/blackcrab-prod-050
+on the existing release/0.5.0 branch. The owner selected tag v0.4.11.
+Read the production checkpoint in docs/agent-handoff.md.
+The owner clarified that an iOS build is optional. Keep iOS at 1.1.1 and
+leave build 9 and the existing App Review submission untouched. No iOS upload
+is planned. #377 merged to stage as 8cdc01b8. Validate and merge #378, then
+retarget #379 to stage, validate and integrate it before promoting to main.
+No local build is running. Complete isolated native acceptance, signed release
+verification and normal Mac installation. Preserve active user data and
+sessions. Earlier checkpoints follow.
+
 Continue agent crabs in /private/tmp/blackcrab-crabs-377 on feature/agent-crabs,
 implementation cb8375a plus this docs checkpoint. Read the top checkpoint in
 docs/agent-handoff.md and docs/mission-control.md. Check the feature PR and

@@ -50,9 +50,23 @@ Only the manifests listed in `PREDECESSORS` in
 | Apple silicon | 0.4.5 | `eda8408d56339d98d5e6905b417295add611f0afca1af73bb1da60cf5cbb2160` |
 | Linux x64 | 0.4.5 | `3819159dd522d732303965ca5d81679d274e4a7393d8d248bd00388ec5e1baa9` |
 | Windows x64 | 0.4.5 | `608b24056ac3f118a881b35e99a484925a5d962bb4bfd9cd1f30d26d76bae495` |
-| Apple silicon | 0.4.6 | `abc8ff1e6868528a97c45bd2bf37507b90887026ddac6df2e72e2c3d3d034a67` |
+| Apple silicon | 0.4.6–0.4.9 | `abc8ff1e6868528a97c45bd2bf37507b90887026ddac6df2e72e2c3d3d034a67` |
 | Linux x64 | 0.4.6 | `251c0544067d2f25ce17add23f06c85da4a1d22708e74d3c8873851e04bfa1f2` |
 | Windows x64 | 0.4.6 | `a17422616ca56e8d0eebbd7f19f3b17964961ab8181b8800a5ebade0c5090ad2` |
+| Linux x64 | 0.4.7 | `7e7bacfc80985979317bf2737456b893399644c125f0cfedd6805ec03ed681ec` |
+| Windows x64 | 0.4.7 | `8c39bad3dac93e5e2f0f940c2dcd749fd312aff2620865b831d06c6957449df0` |
+| Linux x64 | 0.4.8 | `7b4a5e168d8617ebc4ad05e2739c4d2ae9289430a73f4d660b2755e965abdd03` |
+| Windows x64 | 0.4.8 | `1bb1989c2fdd76930bb388165d7291a01c28ede515fa5769b5bdf87f95c6b12e` |
+| Linux x64 | 0.4.9 | `eea1df4077a0eb23ca45f324a2dd7c60ce22ac665c5fccbc357d31fce41711f1` |
+| Windows x64 | 0.4.9 | `d22542049fde75d7f40ca09ea5731286cbeb6abbf163e2d712601e1efd2afe62` |
+| Apple silicon | 0.4.10 | `7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d` |
+| Linux x64 | 0.4.10 | `bbc70a27a400b2a1f486c029efed85ccdcb6b94107bc0b05f3efc722ee7775ef` |
+| Windows x64 | 0.4.10 | `36cb4b8b6646c4ccdfa621ca17addcb249e39eefcb34f2a122fb4b9d343d20a4` |
+
+The Linux and Windows installer runs record the embedded manifests for
+[0.4.7](https://github.com/BonJenn/blackcrab/actions/runs/44203043610), [0.4.8](https://github.com/BonJenn/blackcrab/actions/runs/44263610023), [0.4.9](https://github.com/BonJenn/blackcrab/actions/runs/44363422147), [0.4.10](https://github.com/BonJenn/blackcrab/actions/runs/45722666191).
+The Apple silicon values come from the verified release payloads.
+The installer upgrade checks now start from the published 0.4.10 packages.
 
 Service builds are not byte-reproducible: the same source gives a different
 manifest on every build. So every release has new digests, and the digests of

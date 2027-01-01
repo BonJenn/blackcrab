@@ -1,6 +1,54 @@
 # Blackcrab parity and release handoff
 
-## Current checkpoint — desktop 0.4.11 Mac startup correction, 2026-12-31 Pacific
+## Current checkpoint — desktop 0.4.11 service control, 2026-12-31 Pacific
+
+The Mac launcher correction reached stage through #381 and production through
+#382. Stage 5164088 and main 88afd16 have identical trees. The Mac input
+packer requires the source to be an ancestor of origin/stage. Use the reviewed
+stage revision only after verifying it is in main with the same tree.
+
+**Keep draft 506078302 private.** Mac workflow 53080952567 passed, the signed
+launcher opened and the updater matched the DMG. On macOS 15, fresh run
+53085216497 passed the first five checks but restart failed. Upgrade run
+53085216496 preserved the project, 24-hour preference and service across
+signed app replacement but failed at uninstall. Disposable job 53086152113
+confirmed that macOS 15.8.3 rejects `launchctl bootout --wait` with exit 64
+while plain bootout succeeds. The same flag works on macOS 26.7.3. Runs
+53086261804 and 53086261882 on that system reached service removal but
+the read-only catalog check failed after quit. Neither run is a pass.
+
+The service fix is 85c57d3 on fix/macos-service-stop-0411 in
+`/private/tmp/blackcrab-0411-service`. It sends one bootout and waits for
+launchd and the issuer lock, then rechecks ownership before proceeding.
+23 focused tests, 340 Rust library tests (15 ignored), the debug launcher
+check and 21 Mac release tests passed. The revised QA reader verified the
+same inert project on private copies with and without a pending SQLite WAL.
+It still needs the signed end-to-end tests.
+
+1. Review the service fix against stage, merge after checks and promote
+   to main in a separate PR. Verify both trees and ancestry. No new Mac
+   build is running. The previous portable workflow 53082822858 passed Linux
+   and was verifying Windows at this checkpoint. Resume handles 62477
+   (monitor) and 82711 (artifact verifier) or inspect workflow-resumed.log
+   and verify-final.log in `workspace-0411-launcher-delivery` under the
+   existing mac-release-040-v2llrqsa probes directory. Handle any failure.
+2. After that run, confirm the draft ID, source SHA, private state and
+   absence of a public tag. Archive the rejected draft under
+   `rejected-0.4.11-5164088` without publishing. Use a fresh private
+   v0.4.11 draft on the corrected revision. Do not reuse outer installers.
+   See `/private/tmp/blackcrab-release-050-plan/service-resume.md` for the
+   source checks, unchanged notarized inputs and new verification directory.
+3. Run both signed tests on disposable macOS 15 desktops. The QA-only
+   worktree is `/private/tmp/blackcrab-macqa-0411`, branch
+   qa/desktop-0.4.11-isolated at 4416453. Regenerate both workflows with
+   the fresh revision and updater digest. Never merge the QA branch.
+   Require all eight lifecycle checks plus the upgrade and installer checks.
+4. After acceptance, publish, verify public downloads, install safely and
+   finish the site release from `/private/tmp/blackcrab-site-0411` at
+   bc3a3b4. The public desktop remains 0.4.10. Preserve the active Mac
+   workspace and service and leave iOS 1.1.1 (9) and App Review unchanged.
+
+## Earlier checkpoint — desktop 0.4.11 Mac startup correction, 2026-12-31 Pacific
 
 The owner requested production delivery with desktop 0.4.11. Leave the
 existing iOS 1.1.1 (9) distribution and App Review submission untouched.

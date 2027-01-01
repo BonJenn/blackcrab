@@ -1,5 +1,61 @@
 # Blackcrab parity and release handoff
 
+## Current checkpoint — desktop 0.4.11 Mac startup correction, 2026-12-31 Pacific
+
+The owner requested production delivery with desktop 0.4.11. Leave the
+existing iOS 1.1.1 (9) distribution and App Review submission untouched.
+PRs #377, #378 and #379 reached stage. PR #380 promoted stage b923d5b
+to main 6cfae9b with identical trees and green checks. No new public
+release or installation occurred. The installed Mac workspace was open.
+
+**Do not publish the first draft.** The Mac workflow 53074667302 succeeded.
+The signed, notarized DMG and updater matched after preserving the tar modes.
+Both native first launches exited before the window opened. Running the exact
+signed executable with a deliberately invalid private command confirmed
+dyld could not load `@rpath/libswift_Concurrency.dylib` because there was no
+LC_RPATH. The rejected draft 506038163 was renamed rejected-0.4.11-b923d5b
+and left private. There is no corresponding public tag. The portable workflow
+53077084195 was cancelled because that source was rejected. Latest remains
+0.4.10. There is no passing 0.4.11 lifecycle receipt.
+
+The fix is 7a699f3 on fix/macos-live-runtime-0411 in
+`/private/tmp/blackcrab-0411-runtime`. It adds /usr/lib/swift at the final
+link and checks both the development launcher and signed release outside
+Cargo. The check rejected the original signed launcher. The corrected local
+debug executable reached argument validation with an empty library environment.
+337 Rust library tests passed, 15 were ignored, and 21 Mac release tests
+passed. No release build or QA job is running at this checkpoint.
+
+1. Review and integrate the startup correction through stage and main.
+   Check both merge trees. Keep desktop 0.4.11 for a fresh draft at the
+   corrected stage commit. Do not move any existing tag.
+2. Previous evidence lives in `workspace-0411-delivery` under
+   `mac-release-040-v2llrqsa` in the parity probes directory. See
+   `launcher-load-check.json` and `verification-mac-latest.json`. After
+   checking the exact source diff, reuse only the unchanged notarized
+   0.4.11 inner workspace (manifest becccedf…) and 0.4.10 service (7b64f483…).
+   Pack a new revision-bound input with draft validation pending and build
+   a new signed launcher. Recheck all installers and updater signatures.
+3. Temporary helpers, if present, are in `/private/tmp/blackcrab-release-050-plan`.
+   From a new clean corrected checkout, review `prepare-correction.py` with
+   the corrected stage SHA, main SHA and fresh draft ID. It prepares scripts
+   under `corrected` and a fresh `workspace-0411-launcher-delivery` directory.
+   Keep all old build and test evidence separate.
+4. Disposable Mac tests use `/private/tmp/blackcrab-macqa-0411`, branch
+   `qa/desktop-0.4.11-isolated` at 23e313e. Do not merge this branch.
+   Use the new verified updater digest in the fresh and upgrade workflows.
+   The old 0.4.10 rehearsal reached onboarding. The folder picker selector
+   was revised after a timeout and still needs native validation. Require
+   all eight lifecycle checks and examine the replacement test separately.
+   Keep the user's active workspace, agents, service and data intact.
+5. Publish only after acceptance. Install safely on the Mac and complete
+   the website release from `/private/tmp/blackcrab-site-0411`, branch
+   `site/desktop-0.4.11`, local commit bc3a3b4. Download tests, types, lint
+   (one existing image warning) and production build passed. Confirm the
+   date, Vercel preview and public download destinations before handoff.
+
+---
+
 ## Production release preparation — 2026-12-31 Pacific
 
 The owner requested a production desktop release and clarified that iOS

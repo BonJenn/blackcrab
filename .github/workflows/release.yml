@@ -380,6 +380,13 @@ jobs:
           args: ${{ matrix.args }}
           tauriScript: ${{ matrix.managed && 'node scripts/macos-release/tauri-cli.mjs' || '' }}
 
+      - name: Check the signed Apple-silicon launcher
+        if: matrix.managed
+        shell: bash
+        run: |
+          bash scripts/macos-release/check-launcher.sh \
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Blackcrab.app/Contents/MacOS/blackcrab
+
       - name: Check Apple-silicon updater metadata
         if: matrix.managed
         shell: bash

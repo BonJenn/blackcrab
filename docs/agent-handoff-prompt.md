@@ -1,3 +1,15 @@
+Continue the desktop 0.4.11 startup correction in /private/tmp/blackcrab-0411-runtime
+on fix/macos-live-runtime-0411 (implementation 7a699f3). Read the top checkpoint
+of docs/agent-handoff.md first. PRs #377 through #380 merged. The initial Mac
+draft failed to launch because dyld could not find the Swift concurrency
+runtime. It is archived privately and must never be published. No builds
+are running. Integrate the fix into stage and main, build a new 0.4.11 draft
+and prove signed Mac startup, service lifecycle, upgrade and installer integrity
+before publication, installation and website deployment. Preserve active
+sessions and the existing iOS 1.1.1 (9) distribution. Earlier checkpoints follow.
+
+---
+
 Continue the production desktop 0.4.11 release in /private/tmp/blackcrab-prod-050
 on the existing release/0.5.0 branch. The owner selected tag v0.4.11.
 Read the production checkpoint in docs/agent-handoff.md.

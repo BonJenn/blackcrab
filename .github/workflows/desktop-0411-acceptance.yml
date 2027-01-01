@@ -16,8 +16,8 @@ jobs:
     permissions:
       contents: write
     env:
-      BLACKCRAB_SOURCE_REVISION: b923d5b507642be212bb08faca7023869fc94e4f
-      BLACKCRAB_UPDATER_SHA256: 'b6bb85b133ad14fdfb092dd9a06f45e9201b066f65a8cf6168e1f14188a2bea9'
+      BLACKCRAB_SOURCE_REVISION: 5164088e712fa27021862ea71f623f7e5f14fa2d
+      BLACKCRAB_UPDATER_SHA256: '61b3fa00cec2c22796ff602f5e9ad3cd6714c1b45dff0b05819439c380a7efed'
       BLACKCRAB_DESKTOP_MANIFEST_SHA256: 'becccedf60e5d155229844ad7967eac4c640f570bffa66d0ee08fba6227070ef'
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
     steps:
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = arm64
           test "$(id -un)" = runner
-          readout=$(gh api "repos/$GITHUB_REPOSITORY/releases/506038163")
+          readout=$(gh api "repos/$GITHUB_REPOSITORY/releases/506078302")
           jq -e --arg sha "$BLACKCRAB_SOURCE_REVISION" --arg expected "sha256:$BLACKCRAB_UPDATER_SHA256" '
             .draft and .tag_name=="v0.4.11" and .target_commitish==$sha and
             ([.assets[] | select(.name=="Blackcrab_aarch64.app.tar.gz" and .state=="uploaded" and .digest==$expected)]|length==1)

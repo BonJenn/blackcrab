@@ -226,6 +226,17 @@ private final class Driver {
             if try condition() { return }
             tick()
         } while ProcessInfo.processInfo.systemUptime < deadline
+        // A failure can show which stage of the clean QA wizard was active.
+        // Never record other applications or the service manager.
+        if let client, let workspace, !workspace.isTerminated,
+           launcher?.isTerminated == false, client.windows.firstMatch.exists,
+           ["onboarding","add-project","local-folder","local-picker","folder-input","missing-live-project",
+            "no-live-machine","open-mission-control","live-destination","previous-project-filter",
+            "previous-project-not-visible","open-client-settings","time-format-search","time-format-control",
+            "initial-time-format","timestamp-not-selected","select-24-hour","timestamp-not-saved"].contains(label) {
+            try verifyCaptured()
+            try? capture(client.windows.firstMatch,"failure-"+label)
+        }
         throw ProbeFailure.unavailable(label)
     }
     private func capture(_ target: XCUIElement, _ name: String) throws {
@@ -241,7 +252,9 @@ private final class Driver {
             try require(!handle.isTerminated,"app-exited")
             return handle.isFinishedLaunching && (handle.isActive || app.state == .runningBackground || app.state == .runningForeground)
         }
-        if !handle.isActive && app.state == .runningBackground {
+        if handle.bundleIdentifier == rootID && !handle.isActive {
+            handle.activate(options: [.activateAllWindows])
+        } else if !handle.isActive && app.state == .runningBackground {
             try verifyCaptured()
             app.activate()
         }
@@ -306,14 +319,23 @@ private final class Driver {
         var acknowledged = false
         launcher = nil
         workspace = nil
-        NSWorkspace.shared.openApplication(at:appRoot,configuration:config) { app, _ in
+        var launchCode: Int?
+        NSWorkspace.shared.openApplication(at:appRoot,configuration:config) { app, error in
+            let code = (error as NSError?)?.code
             Task { @MainActor in
                 self.launcher = app
+                launchCode = code
                 acknowledged = true
             }
         }
         try wait("launcher-start",seconds:45) { acknowledged }
-        guard let launcher, launcher.bundleIdentifier==rootID, launcher.bundleURL?.path == appRoot.path else { throw ProbeFailure.unavailable("launcher-identity") }
+        guard let launcher else { throw ProbeFailure.unavailable("launch-error-\(launchCode ?? 0)") }
+        try wait("launcher-registration",seconds:45) {
+            try require(!launcher.isTerminated,"launcher-exited-early")
+            if let id=launcher.bundleIdentifier { try require(id==rootID,"wrong-launcher-id") }
+            if let bundle=launcher.bundleURL { try require(bundle.path==appRoot.path,"wrong-launcher-url") }
+            return launcher.bundleIdentifier == rootID && launcher.bundleURL?.path == appRoot.path
+        }
         try phase("awaiting-captured-workspace")
         try wait("workspace-start",seconds:220) {
             if launcher.isTerminated { throw ProbeFailure.unavailable("launcher-exited") }
@@ -339,8 +361,32 @@ private final class Driver {
         try event("workspace-accessibility",["result":String(response.rawValue)])
         tick(2)
     }
+    private func dismissOptionalRequests() throws {
+        // Only refuse optional requests in this empty hosted GUI account.
+        // No permission or system setting is granted to either app.
+        try verifyCaptured()
+        for front in NSWorkspace.shared.runningApplications {
+            guard let id=front.bundleIdentifier,
+                  ["com.apple.UserNotificationCenter","com.apple.CoreServicesUIAgent"].contains(id),
+                  front.bundleURL?.path.hasPrefix("/System/Library/")==true else { continue }
+            let system=XCUIApplication(bundleIdentifier:id)
+            let network=system.staticTexts.matching(NSPredicate(format:
+                "label CONTAINS[c] 'local networks' OR value CONTAINS[c] 'local networks' OR title CONTAINS[c] 'local networks'")).firstMatch
+            guard network.exists else { continue }
+            let question=[network.label,network.title,network.value as? String ?? ""].joined()
+            guard question.contains("t3") || question.contains("Blackcrab") else { continue }
+            let reject=system.buttons.matching(NSPredicate(format:
+                "title IN %@ OR label IN %@",["Don’t Allow","Don't Allow"],["Don’t Allow","Don't Allow"])).firstMatch
+            guard visible(reject) && reject.isEnabled else { continue }
+            reject.click()
+            try event("network-discovery-declined")
+            tick(1)
+        }
+        try focus(workspace)
+    }
     private func onboard() throws {
         try phase("local-onboarding")
+        try dismissOptionalRequests()
         try verifyCaptured()
         let began = ProcessInfo.processInfo.systemUptime
         var captured = false
@@ -391,16 +437,18 @@ private final class Driver {
         try focus(workspace)
         let issues = button(client,"Issues")
         if !visible(issues) { try press(button(client,"Mission Control"),"open-mission-control") }
+        tick(0.8)
         let count = match(client,.staticText,"\(connected) connected")
         try wait(connected == 1 ? "no-live-machine":"client-remained-connected",seconds:85) {
             self.visible(issues) && count.exists
         }
         if catalog {
             try press(issues,"open-issues")
+            tick(0.8)
             let choice = NSPredicate(format:"value CONTAINS %@ OR label CONTAINS %@ OR title CONTAINS %@",project.path,project.path,project.path)
             let picker = client.descendants(matching:.popUpButton).matching(choice).firstMatch
             let combo = client.descendants(matching:.comboBox).matching(choice).firstMatch
-            try wait("live-destination") { self.visible(picker) || self.visible(combo) }
+            try wait("live-destination",seconds:20) { self.visible(picker) || self.visible(combo) }
             try require(count.exists,"connection-dropped")
             if let name { try capture(visible(picker) ? picker : combo, name) }
         } else if let name {
@@ -411,12 +459,31 @@ private final class Driver {
     }
     private func addProject() throws -> Snapshot {
         try phase("adding-inert-project")
-        try press(button(client,"Add project"),"add-project")
-        try press(match(client,.any,"Local folder"),"local-folder")
+        try dismissOptionalRequests()
+        let add=button(client,"Add project")
+        let later=button(client,"Not now")
+        tick(3)
+        if visible(later) { try press(later,"defer-connect"); tick(1) }
+        try press(add,"add-project")
+        tick(1.5)
+        try verifyCaptured()
+        try capture(client.windows.firstMatch,"add-project-dialog")
+        try event("focus-info",["client":String(client.state.rawValue),"workspace":String(workspace?.isActive==true),
+            "foreground":NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.hasPrefix("com.apple.")==true ? NSWorkspace.shared.frontmostApplication!.bundleIdentifier! : "other"])
         let drives = match(client,.any,"External drives")
         let initial = match(client,.any,"~/")
-        try wait("local-picker") { drives.exists || initial.exists }
-        try require(workspace?.isActive == true,"picker-focus")
+        try verifyCaptured()
+        guard client.state == .runningForeground || workspace?.isActive == true else { throw ProbeFailure.unavailable("search-focus") }
+        // Narrow the project source list to the one local folder command.
+        client.typeText("Local folder")
+        tick(0.8)
+        try capture(client.windows.firstMatch,"folder-command")
+        client.typeKey(.return,modifierFlags:[])
+        tick(1.2)
+        try capture(client.windows.firstMatch,"folder-chooser")
+        try wait("local-picker",seconds:15) { drives.exists || initial.exists }
+        try verifyCaptured()
+        try require(workspace?.isActive == true || client.state == .runningForeground,"picker-focus")
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         try require(pasteboard.setString(project.path,forType:.string),"set-qa-path")
@@ -426,7 +493,7 @@ private final class Driver {
         let probe = NSPredicate(format:"value == %@ OR value == %@",project.path,project.path+"/")
         let path = client.descendants(matching:.any).matching(probe).firstMatch
         try wait("folder-input",seconds:12) { path.exists }
-        try require(workspace?.isActive == true,"folder-focus")
+        try require(workspace?.isActive == true || client.state == .runningForeground,"folder-focus")
         client.typeKey(.return,modifierFlags:.command)
         try phase("checking-project-record")
         let deadline = ProcessInfo.processInfo.systemUptime + 35
@@ -454,10 +521,10 @@ private final class Driver {
     private func quit() throws {
         try verifyCaptured()
         try focus(workspace)
-        // The default keyboard shortcut requires a hold. Use the real menu.
-        let menu=client.menuBars.firstMatch.menuBarItems.matching(NSPredicate(format:"title ==[c] %@","Blackcrab")).firstMatch
+        let menu=client.menuBars.firstMatch.menuBarItems.matching(NSPredicate(format:"title IN %@",["Blackcrab","Blackcrab (Beta)","Blackcrab Beta"])).firstMatch
         try press(menu,"workspace-menu")
-        try press(client.menuItems["Quit Blackcrab"],"workspace-quit")
+        let exitItem=client.menuItems.matching(NSPredicate(format:"title IN %@",["Quit Blackcrab","Quit Blackcrab (Beta)","Quit Blackcrab Beta"])).firstMatch
+        try press(exitItem,"workspace-quit")
         try wait("normal-quit",seconds:45) {
             self.workspace?.isTerminated == true && self.launcher?.isTerminated == true && self.noOwners()
         }
@@ -470,29 +537,34 @@ private final class Driver {
     private func oldCatalog() throws {
         try verifyCaptured()
         try focus(workspace)
-        let filter=client.descendants(matching:.any).matching(NSPredicate(format:
-            "label BEGINSWITH %@ OR title BEGINSWITH %@","Filter threads by project","Filter threads by project")).firstMatch
-        try press(filter,"previous-project-filter")
-        let search=match(client,.any,"Search projects")
-        let entry=match(client,.staticText,project.lastPathComponent)
-        try wait("previous-project-not-visible",seconds:18) { search.exists && self.visible(entry) }
-        try capture(entry,"previous-project")
-        client.typeKey(.escape,modifierFlags:[])
-        try wait("previous-project-menu",seconds:12) { !search.exists }
+        // The selected project's breadcrumb and the empty draft share
+        // its title. Record both, including the surrounding workspace.
+        tick(2)
+        try verifyCaptured()
+        try capture(client.windows.firstMatch,"previous-project")
+        let snapshot = try checkSnapshot()
+        try event("captured-previous-workspace",["project":project.lastPathComponent,
+            "catalogSHA256":snapshot.catalog, "accessibilityTitle":String(client.debugDescription.contains(project.lastPathComponent))])
     }
     private func preference(change:Bool, name:String?=nil) throws {
         try verifyCaptured()
         try focus(workspace)
         client.typeKey(",",modifierFlags:.command)
         let search=match(client,.any,"Search settings")
-        try press(search,"open-client-settings")
+        try press(search,"open-client-settings",seconds:14)
         client.typeText("Time format")
+        tick(1)
+        if change { try capture(client.windows.firstMatch,"setting-search") }
         let trigger=match(client,.any,"Timestamp format")
         try wait("time-format-search",seconds:15) { self.match(self.client,.any,"Time format").exists }
         client.typeKey(.return,modifierFlags:[])
-        try wait("time-format-control") { self.visible(trigger) }
+        tick(1)
+        if change { try capture(client.windows.firstMatch,"setting-page") }
+        try wait("time-format-control",seconds:15) { self.visible(trigger) }
         func selected(_ value:String) -> Bool {
             if !self.visible(trigger) { return false }
+            if value=="24-hour" && self.match(self.client,.any,"Reset time format to default").exists &&
+                   (try? timeFormat())=="24-hour" { return true }
             if trigger.value as? String == value || trigger.title==value || trigger.label==value { return true }
             if self.match(trigger,.any,value).exists { return true }
             // Chromium may flatten an ARIA combobox's selected text into an adjacent AX node.

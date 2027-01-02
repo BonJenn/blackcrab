@@ -2,7 +2,28 @@
 
 Open **Mission Control** in the desktop sidebar or the Threads list on iPhone
 and iPad. A badge counts requests that need attention across connected machines.
-Mobile includes the inbox. Arena, Resources and Issues are desktop tools.
+Both platforms open on **Subagents**. Select **Inbox** for your main threads
+and requests. Arena, Resources and Issues are desktop tools.
+
+## Subagents
+
+Each group belongs to a parent thread. Click or tap a crab to open that
+subagent’s conversation and follow its work. Search for a parent, subagent,
+project, machine, model, branch or status. The machine filter applies to the
+computer running the child, so a Mac can delegate work to another computer
+and still have both sets of agents in the same group.
+
+The list includes live child threads and tasks delegated through a linked
+environment. It shows queued, starting, running and waiting agents, including
+those blocked on a question or approval. A child waiting on background work
+that holds up completion can also appear. Completed runs drop out. Ordinary
+forks, side chats, deleted or archived children and threads hidden by tags
+stay out of the list. A provider task needs a visible child thread to appear.
+
+A disconnected computer’s cached children stay off the board. A live child
+can still appear under **Parent unavailable** if its parent is offline or
+hidden. Blackcrab checks the child’s machine and thread again before opening
+it.
 
 ## Inbox
 
@@ -27,6 +48,12 @@ Each thread gets a crab. Threads in a project share a shell color, and each
 thread keeps its expression when you rename it. There are six expressions and
 eight colors. Two threads can have the same face. A crab is a visual cue,
 and the status, provider and approval indicators still tell you what is running.
+
+A running crab dances. Queued, starting and waiting crabs tilt as if thinking.
+Completed crabs relax, and idle crabs can sleep. A pending question or approval
+keeps the crab still so you can focus on the request. The animations follow
+your system’s reduced motion setting. On iPhone and iPad, they also pause when
+you leave the screen or put Blackcrab in the background.
 
 - On desktop, click the crab beside a conversation title or right-click a
   sidebar thread and choose **Customize crab**. Set the expression and choose

@@ -41,3 +41,16 @@ test("native list variants and Mission Control expose the picker and retain thei
   assert.match(mission, /onLongPress=\{editIcon\}/);
   assert.match(mission, /onPress=\{\(\) => open\(item\)\}/);
 });
+
+test("native crab motion is foreground-only and never competes with interaction or narration", () => {
+  const adapter = read("./adapters/AgentCrab.tsx").toString();
+  assert.match(adapter, /pose: crabPose\(thread, thread\.runtime\?\.status === "idle" && backgroundWorkHoldsCompletion\(thread\.pendingBackgroundTasks \?\? \[\]\)\)/);
+  assert.match(adapter, /props\.pose === "dance" \|\| props\.pose === "think"/);
+  assert.match(adapter, /const moving = active && focused && !reduced/);
+  assert.match(adapter, /useReduceMotionEnabled\(\)/);
+  assert.match(adapter, /useNativeDriver: true/);
+  assert.match(adapter, /isInteraction: false/);
+  assert.match(adapter, /return \(\) => animation\.stop\(\)/);
+  assert.match(adapter, /accessibilityElementsHidden/);
+  assert.doesNotMatch(adapter, /requestAnimationFrame|setInterval|setTimeout/);
+});

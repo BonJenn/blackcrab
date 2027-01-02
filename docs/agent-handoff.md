@@ -1,5 +1,40 @@
 # Blackcrab parity and release handoff
 
+## Voice and Mission Control, 2027-01-01 Pacific
+
+The service correction below reached stage and main through #383 and #384.
+Desktop 0.4.11 was published, verified and installed. Blackcrab iOS 1.1.1
+build 10 from main c13d87a replaced build 9, reached internal TestFlight
+and was waiting for App Review with manual release at submission. The new
+work below has no production release or build number assigned.
+
+Owned worktree `/private/tmp/bc-voice-jan01`. Review
+`feature/active-subagents` (51e725b) against stage 5599af5 first and then
+`feature/blackcrab-voice` (implementation c1c9d69) against that parent.
+Check the live PR bases, checks, comments and head revisions. Retarget the
+second to stage after the parent lands and validate before integration.
+See [Mission Control](mission-control.md), [voice](voice.md) and
+[Blackcrab Live](blackcrab-live.md). The subagent view uses live visible
+child shells. A tool without a visible thread has no conversation to open.
+
+Combined verification ran root and workspace types, 160 root tests, 212
+mobile tests (one skipped), 179 activation, integration and iOS preparation
+checks, 177 desktop and QA tests, both upstream client typechecks, 35 web
+speech regressions, 13 browser tests and Swift Live tests. The managed Mac
+producer built and verified 3,686 files under `/private/tmp/bcv-product/voice-final`.
+Expo prebuild registered both native modules with audio background mode.
+The BlackcrabLive pod compiled in arm64 simulator Release and the iOS Hermes
+bundle exported under `/private/tmp/bcv-ios/export-final`. All local jobs
+finished. Both paths are temporary. The isolated Mac speech worker found
+a GPU after a cold discovery timeout. No production data or microphone was used.
+
+Before release, verify real mic capture, transcription and playback, physical
+iPhone lock, interruptions, delayed replies, live cross-machine child navigation
+and a disposable Live window. The earlier installed Mac and TestFlight build
+do not contain these changes. Preserve sessions and the manual App Store
+release choice. Full acceptance still needs verified native behavior, a current
+normal Mac installation and the corresponding build in the owner's TestFlight.
+
 ## Current checkpoint — desktop 0.4.11 service control, 2026-12-31 Pacific
 
 The Mac launcher correction reached stage through #381 and production through

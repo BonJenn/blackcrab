@@ -38,14 +38,22 @@ provider thread on your behalf.
 
 ## Voice
 
-The microphone button fills the draft with on-device Apple speech recognition.
-Review and send the text. For automatic submission, select **Hands-free** and
-confirm. After 1.8 seconds without a transcript change Live sends the direction.
-New speech cancels a pending proposal. Nearby speech can trigger paid requests.
-The phrases “pause live” and “stop live” work when recognized in hands-free
-mode. Use the stop button for reliable cancellation. A voice command cannot
-approve a proposed action. **Read aloud** uses the Mac speech synthesizer outside
-hands-free mode. Recognition availability depends on local language support.
+The microphone button appends dictation to your typed draft. Click the stop
+icon to edit the transcript, then **Send to OpenAI** when ready. Recognition
+runs on this Mac and depends on local language support.
+
+For a conversation, turn on **Read aloud**, send or clear any existing draft,
+then select **Hands-free** and confirm. Speak when the panel says **Listening**.
+After 1.8 seconds without a transcript change, Live sends the direction.
+Nearby voices can trigger paid requests. New speech cancels a pending proposal.
+Each action still requires a click on **Allow once** or approval on the paired phone.
+
+The Mac reads answers and pointers aloud. The microphone switches off during
+playback and listens again after a brief gap in hands-free mode. **Pause**
+stops speech, listening and pending actions. Turning off **Read aloud** during
+a reply also ends hands-free listening. While the mic is on, “pause live” and
+“stop live” work when recognized. Use the buttons during playback or whenever
+you need to be sure.
 
 ## Pair an iPhone or iPad
 
@@ -70,8 +78,8 @@ swiftc src-tauri/live/*.swift packages/live/ios/LiveWire.swift src-tauri/tests/L
 /tmp/blackcrab-live-tests
 ```
 
-The tests use synthetic frames and loopback TLS. For acceptance use a signed
-build and isolated fixture window. Verify denied and granted permissions,
+The tests use simulated microphone and playback callbacks, synthetic frames
+and loopback TLS. For acceptance use a signed build and isolated fixture window. Verify denied and granted permissions,
 approved and declined input, control changes before approval, speech interruption,
 phone backgrounding, lock, quit, and reconnection. Check on a physical phone
 with a camera. The simulator cannot prove QR pairing. Model billing and accuracy

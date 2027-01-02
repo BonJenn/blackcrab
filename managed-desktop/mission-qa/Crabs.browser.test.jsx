@@ -136,3 +136,32 @@ it("keeps a running subagent's status and follows its own project when the child
   expect(open).toHaveBeenCalledWith({ environmentId: "host", threadId: "two" });
   reset();
 });
+
+it("follows the live shell in place, cancels motion on requests, and rests after completion", async () => {
+  reset();
+  const row = (flags) => (
+    <div id="motion">
+      <AgentCrab thread={{ ...first, ...flags }} />
+    </div>
+  );
+  const running = { runtime: { status: "running" } };
+  await using screen = await render(row(running));
+  const icon = document.querySelector("#motion img");
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)").matches;
+  expect(icon.dataset.crabPose).toBe("dance");
+  expect(getComputedStyle(icon).animationName).toBe(motion ? "crab-scuttle" : "none");
+  expect(icon.alt).toBe("");
+  const size = [icon.width, icon.height];
+  await screen.rerender(row({ ...running, blockedOnThreadWait: true }));
+  expect(getComputedStyle(icon).animationName).toBe(motion ? "crab-ponder" : "none");
+  await screen.rerender(row({ ...running, hasPendingUserInput: true }));
+  expect(getComputedStyle(icon).animationName).toBe("none");
+  await screen.rerender(row({ runtime: { status: "completed" } }));
+  expect(icon.dataset.crabPose).toBe("relax");
+  await screen.rerender(row({ runtime: { status: "idle" } }));
+  expect(icon.dataset.crabPose).toBe("sleep");
+  expect(art("motion")).toBe(crabSvg(auto(first).color, auto(first).face, "sleep"));
+  expect([icon.width, icon.height]).toEqual(size);
+  expect(getComputedStyle(icon).animationName).toBe("none");
+  expect(localStorage.getItem(key)).toBeNull();
+});

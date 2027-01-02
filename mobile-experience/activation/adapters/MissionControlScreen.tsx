@@ -17,7 +17,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { relativeTime } from "../../lib/time";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { useNavigationThreadShells, useProjects } from "../../state/entities";
+import { useNavigationThreadShells, useProjects, useVisibleThreadShells } from "../../state/entities";
 import { environmentShell } from "../../state/shell";
 import { environmentThreadShells } from "../../state/threads";
 import { workspaceConnections, useWorkspaceEnvironments } from "../../state/workspace";
@@ -26,7 +26,10 @@ import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
 import { openSettings } from "../settings/settings-navigation";
 import { useThreadListNow } from "../threads/use-thread-list-now";
 import { useOpenLinkedThread } from "../threads/useOpenLinkedThread";
-import { currentMissionTarget, missionRow, missionSections, type MissionBucket, type MissionRow } from "./missionControl";
+import {
+  currentMissionTarget, currentSubagent, missionRow, missionSections, subagentSections,
+  type MissionBucket, type MissionRow,
+} from "./missionControl";
 
 // A cached shell may contain an expired approval. Only show an environment after its own
 // authoritative snapshot arrives, even if another machine is already live.
@@ -76,6 +79,9 @@ export function MissionControlScreen() {
   const openThread = useOpenLinkedThread();
   const barHeight = use(HeaderHeightContext) ?? 0;
   const insets = useSafeAreaInsets();
+  const [tab, select] = useState<"Subagents" | "Inbox">("Subagents");
+  const agents = tab === "Subagents";
+  const visible = useVisibleThreadShells();
   const threads = useNavigationThreadShells();
   const now = useThreadListNow(threads);
   const live = useAtomValue(liveMachinesAtom);
@@ -97,11 +103,37 @@ export function MissionControlScreen() {
     const row = missionRow(thread, live, now);
     return row === null ? [] : [row];
   }), [threads, live, now]);
+  const location = (thread: EnvironmentThreadShell) =>
+    [projectTitle(thread), names.get(thread.environmentId) ?? thread.environmentId].filter(Boolean).join(" · ");
+  const families = agents
+    ? subagentSections(visible, live, selected?.environmentId ?? null, query, location)
+    : [];
   const groups = missionSections(rows, selected?.environmentId ?? null, query, projectTitle);
   const shown = groups.filter((group) => group.data.length && (!bucket || bucket === group.title));
   const count = groups.reduce((n, group) => n + group.data.length, 0);
 
+  const sections = agents ? families : shown.map((section) => ({
+    key: section.title, title: section.title, parent: null, data: section.data,
+  }));
+
+  function changeTab(next: "Subagents" | "Inbox") {
+    if (next === tab) return;
+    select(next);
+    setQuery("");
+    setMachine(null);
+    setBucket(null);
+  }
+
   function open(row: MissionRow) {
+    if (agents) {
+      const current = currentSubagent(
+        row,
+        appAtomRegistry.get(liveMachinesAtom),
+        appAtomRegistry.get(environmentThreadShells.visibleThreadShellsAtom),
+      );
+      if (current) openThread({ environmentId: current.environmentId, threadId: current.id });
+      return;
+    }
     const target = currentMissionTarget(
       row,
       appAtomRegistry.get(liveMachinesAtom),
@@ -113,8 +145,22 @@ export function MissionControlScreen() {
   return (
     <View className="flex-1 bg-screen" style={{ paddingTop: barHeight }}>
       <AppBar title="Mission Control" onBack={() => navigation.goBack()} />
+      <View className="mx-4 my-2 flex-row gap-1 rounded-xl bg-subtle p-1">
+        {(["Subagents", "Inbox"] as const).map((name) => (
+          <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: tab === name }}
+            onPress={() => changeTab(name)}
+            className={tab === name
+              ? "min-h-11 flex-1 items-center justify-center rounded-lg bg-card"
+              : "min-h-11 flex-1 items-center justify-center rounded-lg active:bg-card"}>
+            <Text className={tab === name ? "font-t3-medium text-sm" : "font-t3-medium text-sm text-foreground-muted"}>
+              {name}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       <SectionList
-        sections={shown}
+        key={tab}
+        sections={sections}
         keyExtractor={(row) => row.key}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
@@ -128,11 +174,12 @@ export function MissionControlScreen() {
               autoCapitalize="none"
               clearButtonMode="while-editing"
               accessibilityLabel="Filter by title, project, branch, model or status"
-              placeholder="Search threads, projects, branches"
+              placeholder={agents ? "Search agents, parents, projects" : "Search threads, projects, branches"}
               className="mx-4 min-h-11 rounded-xl py-2 text-sm"
               value={query}
               onChangeText={setQuery}
             />
+            {!agents || environments.length > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0"
               contentContainerClassName="items-center gap-2 px-4 py-1.5">
               {environments.length > 1 ? (
@@ -152,13 +199,14 @@ export function MissionControlScreen() {
                     JSON.stringify(env.environmentId) === id)?.environmentId ?? null)}
                 />
               ) : null}
-              <Chip label={`All · ${count}`} selected={!bucket} onPress={() => setBucket(null)} />
-              {groups.map((group) => (
+              {!agents ? <Chip label={`All · ${count}`} selected={!bucket} onPress={() => setBucket(null)} /> : null}
+              {!agents ? groups.map((group) => (
                 <Chip key={group.title} label={`${group.title} · ${group.data.length}`}
                   selected={bucket === group.title}
                   onPress={() => setBucket(bucket === group.title ? null : group.title)} />
-              ))}
+              )) : null}
             </ScrollView>
+            ) : null}
             {unavailable.length || !scope.length ? (
               <Pressable accessibilityRole="button" className="mx-4 gap-1 rounded-xl bg-subtle p-3"
                 onPress={() => openSettings(navigation, "SettingsEnvironments")}>
@@ -173,9 +221,14 @@ export function MissionControlScreen() {
           </View>
         }
         renderSectionHeader={({ section }) => (
-          <Text accessibilityRole="header" className="px-5 pb-1 pt-5 font-t3-bold text-base">
-            {section.title} · {section.data.length}
-          </Text>
+          <View className="gap-0.5 px-5 pb-1 pt-5">
+            <Text accessibilityRole="header" numberOfLines={2} className="font-t3-bold text-base">
+              {section.title} · {section.data.length}
+            </Text>
+            {section.parent ? (
+              <Text className="text-xs text-foreground-muted" numberOfLines={1}>{location(section.parent)}</Text>
+            ) : null}
+          </View>
         )}
         renderItem={({ item }) => {
           const { thread } = item;
@@ -184,8 +237,7 @@ export function MissionControlScreen() {
             threadId: thread.id,
           });
           const title = thread.title.trim() || "Untitled thread";
-          const detail = [names.get(thread.environmentId), projectTitle(thread), thread.branch, thread.modelSelection.model]
-            .filter(Boolean).join(" · ");
+          const detail = [location(thread), thread.modelSelection.model, thread.branch].filter(Boolean).join(" · ");
           const time = item.bucket === "Sleeping" && thread.snoozedUntil
             ? `Wakes in ${snoozeWakeLabel(thread.snoozedUntil, { now })}`
             : item.time ? relativeTime(new Date(item.time).toISOString(), Date.parse(now)) : "";
@@ -199,7 +251,7 @@ export function MissionControlScreen() {
                 if (event.nativeEvent.actionName === "agentIcon") editIcon();
               }}
               className="mx-4 my-1 flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 active:bg-subtle">
-              <AgentCrabIcon thread={thread} size={36} />
+              <AgentCrabIcon thread={thread} size={agents ? 44 : 36} />
               <View className="flex-1 gap-1">
                 <View className="flex-row items-center justify-between gap-2">
                   <Text className={item.bucket === "Needs you"
@@ -214,7 +266,24 @@ export function MissionControlScreen() {
             </Pressable>
           );
         }}
-        ListEmptyComponent={scope.length > unavailable.length ? (
+        ListEmptyComponent={scope.length > unavailable.length ? agents ? (
+          <View className="items-center gap-3 px-6 py-12">
+            <EmptyState variant="plain"
+              title={query.trim() || selected ? "No matching subagents" : "No active subagents"}
+              detail={query.trim() || selected ? "Try another search or include all computers."
+                : "When a thread delegates work, its subagents appear here. Tap one to follow along."}
+            />
+            <Pressable accessibilityRole="button" className="min-h-11 justify-center rounded-xl bg-subtle px-4"
+              onPress={() => {
+                if (query.trim() || selected) { setQuery(""); setMachine(null); }
+                else changeTab("Inbox");
+              }}>
+              <Text className="font-t3-medium text-sm text-primary">
+                {query.trim() || selected ? "Clear filters" : "Open inbox"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
           <View className="px-6 py-12">
             <EmptyState variant="plain"
               title={query.trim() || bucket ? "No matching threads" : "All caught up"}

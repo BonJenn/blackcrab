@@ -18,11 +18,18 @@ private struct LivePanel: View {
         }
       }
       if let window = live.active {
-        Label(
-          live.connected ? "Sharing with phone" : "Window preview",
-          systemImage: live.connected ? "iphone" : "macwindow"
-        )
-        .foregroundStyle(.secondary)
+        HStack {
+          Label(
+            live.connected ? "Sharing with phone" : "Window preview",
+            systemImage: live.connected ? "iphone" : "macwindow"
+          ).foregroundStyle(.secondary)
+          Spacer()
+          if live.speaking {
+            Label("Speaking", systemImage: "speaker.wave.2.fill").foregroundStyle(.teal)
+          } else if live.listening {
+            Label("Listening", systemImage: "mic.fill").foregroundStyle(.red)
+          }
+        }
         Text(window.title).lineLimit(1).font(.headline)
         if let code = live.code {
           Image(nsImage: code).interpolation(.none).resizable().scaledToFit().padding(12)
@@ -53,12 +60,13 @@ private struct LivePanel: View {
         if !live.key.isEmpty {
           HStack {
             TextField("Give a direction…", text: $live.draft, axis: .vertical).lineLimit(1...3)
-              .disabled(live.handsFree)
+              .disabled(live.handsFree || live.listening)
+            let voiceActive = live.listening || live.speaking || live.handsFree
             Button {
               live.dictate()
             } label: {
-              Image(systemName: live.listening ? "stop.circle.fill" : "mic")
-            }.accessibilityLabel(live.listening ? "Finish dictation" : "Dictate direction")
+              Image(systemName: voiceActive ? "stop.circle.fill" : "mic")
+            }.accessibilityLabel(voiceActive ? "Stop voice" : "Dictate direction")
           }.controlSize(.large)
           HStack {
             Button("Send to OpenAI") {
@@ -73,19 +81,21 @@ private struct LivePanel: View {
             Text("\(live.gate.remaining) requests left").font(.caption)
           }
           HStack {
-            Button(live.handsFree ? "Stop listening" : "Hands-free…") {
+            Button(live.handsFree ? "End hands-free" : "Hands-free…") {
               if live.handsFree { live.pause() } else { confirmVoice = true }
-            }.disabled(live.listening && !live.handsFree).alert(
+            }.disabled((live.listening || live.speaking || !live.draft.isEmpty) && !live.handsFree)
+              .help("Send or clear any draft before starting hands-free mode.").alert(
               "Send spoken directions automatically?", isPresented: $confirmVoice
             ) {
               Button("Start listening") { live.dictate(continuous: true) }
               Button("Cancel", role: .cancel) {}
             } message: {
               Text(
-                "After 1.8 seconds of silence Live sends the transcript and window to OpenAI. Nearby voices can trigger paid requests. Say “Stop Live” or use Stop Live to end the session. Actions still require approval."
+                "When the transcript stops changing for 1.8 seconds, Live sends it and a window snapshot to OpenAI. Nearby voices can trigger paid requests. The mic pauses during spoken replies and resumes afterward. Use Stop Live to end the session. Actions still require approval."
               )
             }
-            Toggle("Read aloud", isOn: $live.speakAnswers).disabled(live.handsFree)
+            Toggle("Read aloud", isOn: $live.speakAnswers)
+              .help("Speak answers on this Mac. Hands-free listening pauses during playback.")
             Spacer()
             if let brief = live.agentBrief {
               Button("Copy brief") {

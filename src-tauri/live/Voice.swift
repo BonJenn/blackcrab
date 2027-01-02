@@ -2,15 +2,26 @@ import AVFoundation
 import Speech
 
 @available(macOS 14, *)
-@MainActor final class LiveVoice {
+@MainActor protocol LiveAudio: AnyObject {
+  func stop()
+  func speak(_ text: String, finished: @escaping (Bool) -> Void)
+  func listen(update: @escaping (String) -> Void, ended: @escaping (Bool) -> Void) async
+}
+
+@available(macOS 14, *)
+@MainActor final class LiveVoice: NSObject, LiveAudio, AVSpeechSynthesizerDelegate {
   private var engine: AVAudioEngine?
   private var task: SFSpeechRecognitionTask?
   private var epoch = UUID()
-  private let speaker = AVSpeechSynthesizer()
+  private var speaker: AVSpeechSynthesizer?
+  private var completion: ((Bool) -> Void)?
 
   func stop() {
     epoch = UUID()
-    speaker.stopSpeaking(at: .immediate)
+    completion = nil
+    speaker?.delegate = nil
+    speaker?.stopSpeaking(at: .immediate)
+    speaker = nil
     engine?.stop()
     engine?.inputNode.removeTap(onBus: 0)
     engine = nil
@@ -18,10 +29,33 @@ import Speech
     task = nil
   }
 
-  func speak(_ text: String) {
-    guard engine == nil else { return }
-    speaker.stopSpeaking(at: .immediate)
-    speaker.speak(AVSpeechUtterance(string: text))
+  func speak(_ text: String, finished: @escaping (Bool) -> Void) {
+    stop()
+    let output = AVSpeechSynthesizer()
+    speaker = output
+    completion = finished
+    output.delegate = self
+    output.speak(AVSpeechUtterance(string: text))
+  }
+
+  nonisolated func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
+  ) {
+    Task { @MainActor [weak self] in self?.complete(synthesizer, success: true) }
+  }
+
+  nonisolated func speechSynthesizer(
+    _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
+  ) {
+    Task { @MainActor [weak self] in self?.complete(synthesizer, success: false) }
+  }
+
+  private func complete(_ output: AVSpeechSynthesizer, success: Bool) {
+    guard speaker === output else { return }
+    let finished = completion
+    completion = nil
+    speaker = nil
+    finished?(success)
   }
 
   func listen(update: @escaping (String) -> Void, ended: @escaping (Bool) -> Void) async {
@@ -64,6 +98,8 @@ import Speech
       Task { @MainActor in
         guard let self, self.epoch == id else { return }
         if let result { update(result.bestTranscription.formattedString) }
+        // The update may have stopped Live or started a different turn.
+        guard self.epoch == id else { return }
         if error != nil || result?.isFinal == true {
           self.stop()
           ended(error == nil)

@@ -462,6 +462,118 @@
       "afterSha256": "6f32ff267b3b87756b91964c95b28aa7b45b19173f12249a9b27df5e6afe9c0a"
     },
     {
+      "path": "src/lib/audioSession.ts",
+      "beforeSha256": "257b605724b781eb08a913072f4299c6f56de1c1bec8d15efad1e254173fa41c",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "readonly kind: \"playback\" | \"recording\";",
+          "after": "readonly kind: \"playback\" | \"recording\" | \"speech\";",
+          "count": 1
+        },
+        {
+          "before": "if (kind === \"playback\" && owner?.kind === \"recording\"",
+          "after": "if (kind !== \"recording\" && owner?.kind === \"recording\"",
+          "count": 1
+        },
+        {
+          "before": "  nativePlayback = false,\n): Promise<boolean>",
+          "after": "  nativePlayback = false,\n  backgroundRecording = false,\n): Promise<boolean>",
+          "count": 1
+        },
+        {
+          "before": "      shouldPlayInBackground: false,",
+          "after": "      shouldPlayInBackground: token.kind === \"speech\",\n      allowsBackgroundRecording: token.kind === \"recording\" && backgroundRecording,",
+          "count": 1
+        },
+        {
+          "before": "await setAudioModeAsync({ allowsRecording: false });",
+          "after": "await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false });",
+          "count": 1
+        },
+        {
+          "before": "      if (token.kind === \"recording\") await setAudioModeAsync(",
+          "after": "      if (token.kind === \"speech\") await setAudioModeAsync({ shouldPlayInBackground: false });\n      if (token.kind === \"recording\") await setAudioModeAsync(",
+          "count": 1
+        },
+        {
+          "before": "if (token.kind === \"recording\") await setIsAudioActiveAsync(false);",
+          "after": "if (token.kind !== \"playback\") await setIsAudioActiveAsync(false);",
+          "count": 1
+        }
+      ],
+      "afterSha256": "4845667e9bc46899e5a0d103e76b0bc372e37d9dab9b2472837cf413eff38b04"
+    },
+    {
+      "path": "src/features/voice-input/VoiceInputProvider.tsx",
+      "beforeSha256": "0e04024f0528074f7be5929b5b2d998eb187035c56247bb1e979498270fa7fd3",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "import { Platform } from \"react-native\";",
+          "after": "import { Platform } from \"react-native\";\nimport { beginForegroundHandoff } from \"../../lib/foreground-handoff\";\nimport { beginCompletion, speech, voicePreferences } from \"./voiceRuntime\";\nimport { keepRecording } from \"./voicePolicy\";",
+          "count": 1
+        },
+        {
+          "before": "    void session.controller.appMovedToBackground();",
+          "after": "    if (!keepRecording(Platform.OS, voicePreferences.get().background, session.controller.currentState.phase)) {\n      void session.controller.appMovedToBackground();\n    }",
+          "count": 1
+        },
+        {
+          "before": "        await activateAudioSession(token);",
+          "after": "        await activateAudioSession(token, false, Platform.OS === \"ios\" && voicePreferences.get().background);",
+          "count": 1
+        },
+        {
+          "before": "  get.addFinalizer(() => {\n    permission.dispose();",
+          "after": "  const interruption = speech?.addListener(\"onVoiceInterrupted\", () => {\n    void session.controller.interruptRecording();\n  });\n  // The updater normally reloads when iOS backgrounds. Hold the same guard as\n  // camera and picker handoffs until the draft has been safely committed.\n  let endHandoff: (() => void) | null = null;\n  let endTask: (() => void) | null = null;\n  const unsubscribe = session.subscribe(() => {\n    if (!speech) return;\n    const state = session.controller.currentState;\n    if (voiceInputBlocksSubmission(state) && voicePreferences.get().background) {\n      endHandoff ??= beginForegroundHandoff();\n    } else {\n      endHandoff?.();\n      endHandoff = null;\n    }\n    if (endHandoff && state.phase === \"transcribing\") {\n      endTask ??= beginCompletion(() => {});\n    } else {\n      endTask?.();\n      endTask = null;\n    }\n  });\n  get.addFinalizer(() => {\n    interruption?.remove();\n    unsubscribe();\n    endTask?.();\n    endHandoff?.();\n    permission.dispose();",
+          "count": 1
+        }
+      ],
+      "afterSha256": "a1e63a5f4ee111b177d57be4c7f79240e6a9750155a2ba76f9d1e7e61fe4f273"
+    },
+    {
+      "path": "src/features/voice-input/useVoiceInputController.ts",
+      "beforeSha256": "51800cdc15a800b2b4a75722cee355c498fa4ea3ac377c479b3d64e022d05863",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "    isAvailable: global.isAvailable",
+          "after": "    session,\n    isAvailable: global.isAvailable",
+          "count": 1
+        }
+      ],
+      "afterSha256": "e925ce07b741b0ef5a9d08cf01e3f852673c662cc9b7f3548fd85a2db2c5099a"
+    },
+    {
+      "path": "src/features/voice-input/voiceInputSession.ts",
+      "beforeSha256": "9a6afab7bfd87eee2b5b19ddd46a3142349013e2de2c87990f4859cd0a74e420",
+      "kind": "replace",
+      "replacements": [
+        {
+          "before": "  readonly controller: VoiceInputController;",
+          "after": "  readonly observers = new Set<{\n    sample(duration: number, db: number | undefined): void;\n    commit(transcript: string): void;\n  }>();\n  readonly controller: VoiceInputController;",
+          "count": 1
+        },
+        {
+          "before": "      commitDraft: (text, selection) => this.target?.commitDraft(text, selection),",
+          "after": "      commitDraft: (text, selection) => {\n        if (!this.target) return;\n        this.target.commitDraft(text, selection);\n        for (const observer of this.observers) observer.commit(text);\n      },",
+          "count": 1
+        },
+        {
+          "before": "    this.listeners.clear();",
+          "after": "    this.observers.clear();\n    this.listeners.clear();",
+          "count": 1
+        },
+        {
+          "before": "    if (!sample) return;",
+          "after": "    if (!sample) return;\n    for (const observer of this.observers) observer.sample(sample.durationMillis, sample.metering);\n    if (this.controller.currentState.phase !== \"recording\") return;",
+          "count": 1
+        }
+      ],
+      "afterSha256": "e904c0caf97e0bd8dae0221ac314ab0efd9654837f11d7c60476ccd7edf39350"
+    },
+    {
       "path": "src/features/threads/ThreadDetailScreen.tsx",
       "beforeSha256": "c326d734190f0ecab120fd1968001b841b1dc1573723acf1e0fda3a1e7021fd2",
       "kind": "replace",
@@ -470,9 +582,14 @@
           "before": "readonly onPickDraftMedia: () => Promise<void>;",
           "after": "readonly onPickDraftMedia: (source: \"library\" | \"camera\") => Promise<void>;",
           "count": 1
+        },
+        {
+          "before": "                        canStopThread={props.canStopThread}",
+          "after": "                        voiceSendAllowed={\n                          props.activePendingApprovals.length === 0 &&\n                          props.activePendingApproval === null &&\n                          props.activePendingUserInput === null &&\n                          props.selectedThreadDetailRef !== null\n                        }\n                        canStopThread={props.canStopThread}",
+          "count": 1
         }
       ],
-      "afterSha256": "e58118b7fc0302104355c2dae9bbd654f827947ab98ecb72e15e88c4966b6237"
+      "afterSha256": "428c39a9b9b8106b7a797fcc5213256cdceeee3ffb798785809749dc5afc689f"
     },
     {
       "path": "src/features/threads/ComposerAttachmentButton.tsx",
@@ -1046,12 +1163,22 @@
       "kind": "replace",
       "replacements": [
         {
+          "before": "import { VoiceModelSection }",
+          "after": "import { VoiceSettings } from \"../voice-input/VoiceTurn\";\nimport { VoiceModelSection }",
+          "count": 1
+        },
+        {
+          "before": "        <SettingsSection title=\"Transcribe on\">",
+          "after": "        <VoiceSettings />\n        <SettingsSection title=\"Transcribe on\">",
+          "count": 1
+        },
+        {
           "before": "T3 Code",
           "after": "Blackcrab",
           "count": 1
         }
       ],
-      "afterSha256": "7084497e7bc17ce6f79fdd16bf878249788b5bbdca30bad1340dce300caf1335"
+      "afterSha256": "ea937ec4a14612477ca63af3c4b59a1751d20cf8d2d5fee97d0cc29940f4522c"
     },
     {
       "path": "src/features/settings/SettingsNotificationsRouteScreen.tsx",
@@ -1256,6 +1383,56 @@
       "kind": "replace",
       "replacements": [
         {
+          "before": "import { useVoiceInputController }",
+          "after": "import { useVoiceTurn } from \"../voice-input/VoiceTurn\";\nimport { canSubmitTranscript, type VoiceIntent } from \"../voice-input/voicePolicy\";\nimport { useVoiceInputController }",
+          "count": 1
+        },
+        {
+          "before": "  const { text: draftMessage, attachments: draftAttachments } = useComposerDraft(composerDraftKey);",
+          "after": "  const { text: draftMessage, attachments: draftAttachments, context: voiceDraftContext } = useComposerDraft(composerDraftKey);",
+          "count": 1
+        },
+        {
+          "before": "  readonly isDraft?: boolean;",
+          "after": "  readonly isDraft?: boolean;\n  readonly voiceSendAllowed?: boolean;",
+          "count": 1
+        },
+        {
+          "before": "  const handleSend = async (followUp?: ActiveTurnComposerAction) => {",
+          "after": "  const handleSend = async (\n    followUp?: ActiveTurnComposerAction,\n    voiceIntent?: VoiceIntent,\n  ) => {",
+          "count": 1
+        },
+        {
+          "before": "    const stillSendable = () => {",
+          "after": "    if (voiceIntent && (voiceIntent.signal.aborted || !navigation.isFocused() ||\n        !canSubmitTranscript(voiceIntent, draftAtSend) || !voiceTurn.canDispatch() ||\n        pendingPastedTextAttachmentCountRef.current > 0 || pendingNativeImagePasteCountRef.current > 0)) {\n      inFlightThreadIdsRef.current.delete(threadKey);\n      return;\n    }\n    const stillSendable = () => {",
+          "count": 1
+        },
+        {
+          "before": "        pendingPastedTextAttachmentCountRef.current === 0 &&",
+          "after": "        (!voiceIntent || (canSubmitTranscript(voiceIntent, draft) && voiceTurn.canDispatch())) &&\n        pendingPastedTextAttachmentCountRef.current === 0 &&",
+          "count": 1
+        },
+        {
+          "before": "    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));",
+          "after": "    const onSent = voiceTurn.beginReply();\n    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));",
+          "count": 1
+        },
+        {
+          "before": "    if (sent.value === null) return;",
+          "after": "    if (sent.value === null) return;\n    onSent(sent.value);",
+          "count": 1
+        },
+        {
+          "before": "  const lockedProviderInstanceId = props.canSwitchProvider",
+          "after": "  const voiceThread = !props.hidden && !props.isDraft && !queuedEdit &&\n    props.canOperateThread && props.connectionState === \"connected\";\n  const voiceTurn = useVoiceTurn({\n    session: voiceInput.session,\n    thread: { environmentId: props.environmentId, threadId: props.selectedThread.id },\n    owner: composerDraftKey,\n    phase: voiceInput.state.phase,\n    empty: draftMessage === \"\",\n    eligible: voiceThread && composerDraftKey === composerOwnerKey &&\n      (voiceDraftContext?.records.length ?? 0) === 0 &&\n      props.voiceSendAllowed === true && !props.activeThreadBusy &&\n      !props.interactionLocked && props.queueCount === 0 && draftAttachments.length === 0 &&\n      sendBlockedReason === null && !modelUnavailable && !contextImports[composerDraftKey],\n    canRead: voiceThread,\n    canSend,\n    send: (intent) => handleSend(undefined, intent),\n  });\n  const lockedProviderInstanceId = props.canSwitchProvider",
+          "count": 1
+        },
+        {
+          "before": "          <ComposerDictationError",
+          "after": "          {voiceTurn.control}\n          <ComposerDictationError",
+          "count": 1
+        },
+        {
           "before": "readonly onPickDraftMedia: () => Promise<void>;",
           "after": "readonly onPickDraftMedia: (source: \"library\" | \"camera\") => Promise<void>;",
           "count": 1
@@ -1276,7 +1453,7 @@
           "count": 1
         }
       ],
-      "afterSha256": "e6345bf25fc7e5677429d0cd320b8129c1c7a2c7fc31d9dda7f0aed9b2218c28"
+      "afterSha256": "0eae69e39c6731b6374466778d489b2b509700d59eb32894e9ed0cedd7049712"
     },
     {
       "path": "src/features/threads/ThreadNavigationSidebar.tsx",
@@ -1598,9 +1775,24 @@
       "sha256": "c5d722605a8f137e3b0e3e0a7aa9523208b2041f7dae1af4f3da3227e8cd8baa"
     },
     {
+      "path": "src/features/voice-input/VoiceTurn.tsx",
+      "template": "adapters/VoiceTurn.tsx",
+      "sha256": "91da3d5941533d1669b94836c97f71e9b608922554c1a5cee7a72e10ab769a31"
+    },
+    {
+      "path": "src/features/voice-input/voicePolicy.ts",
+      "template": "adapters/voicePolicy.ts",
+      "sha256": "9787dfbd933275dc3a0b26c8e3786dc3e64c7b73c690d8c1681ebe8ac8005f39"
+    },
+    {
+      "path": "src/features/voice-input/voiceRuntime.ts",
+      "template": "adapters/voiceRuntime.ts",
+      "sha256": "32eacc10205d11e119f18032ba08aa62428562ddd81e4b06345ff67089c6122f"
+    },
+    {
       "path": "src/features/crabs/crab.ts",
       "template": "adapters/crab.ts",
-      "sha256": "fb3ff394bac7054916a74874ed875085762e01139643a06d4c4632f52353bf8c"
+      "sha256": "57037c97ee0399f36bfce44449b5a8ed97af9a02b25fbde463477891f3e47232"
     },
     {
       "path": "src/features/crabs/crabPreferences.ts",
@@ -1610,17 +1802,17 @@
     {
       "path": "src/features/crabs/AgentCrab.tsx",
       "template": "adapters/AgentCrab.tsx",
-      "sha256": "2d7eebcc7bc6ff506876c33fcdb7fe87d6a82eb15a42ca3b9b51ce74d798312b"
+      "sha256": "595d63e848cf7cc2f2e1a92fa4cf16df91f940c2629d2345aea339d8bdac2a06"
     },
     {
       "path": "src/features/mission/MissionControlScreen.tsx",
       "template": "adapters/MissionControlScreen.tsx",
-      "sha256": "e3ed5734f57dea57983a3df87f9a9226ea32b96fc217dc00dd9708e7092cfd5e"
+      "sha256": "69c0aa6aa73ad32913bbd56d8e149c96761d5ea3e8bc395c75a135c1391a008e"
     },
     {
       "path": "src/features/mission/missionControl.ts",
       "template": "adapters/missionControl.ts",
-      "sha256": "1b9ec907f6e58e8f5e70109fb065aad2c5d5d3d327df3ed3ce90e87fd0111feb"
+      "sha256": "08d9b6249949cf0ae3ad86981d73e9c41536b5dc2bca96330d18f9a521e872a5"
     }
   ],
   "rootAdditions": [

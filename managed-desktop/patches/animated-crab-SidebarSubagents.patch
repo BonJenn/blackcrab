@@ -1,0 +1,10 @@
+--- a/apps/web/src/components/sidebar/SidebarSubagents.tsx
++++ b/apps/web/src/components/sidebar/SidebarSubagents.tsx
+@@ -47,6 +47,7 @@
+             projectId,
+             id: child.ref.threadId,
+             title: child.title,
++            runtime: { status: child.running ? "running" : child.status },
+           }}
+           width={19}
+         />

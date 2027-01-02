@@ -33,7 +33,12 @@ struct LiveGate {
 @MainActor final class LiveSession: ObservableObject {
   @Published var key = ""
   @Published var draft = ""
-  @Published var speakAnswers = false
+  @Published var speakAnswers = false {
+    didSet {
+      if !speakAnswers && speaking { stopListening() }
+    }
+  }
+  @Published private(set) var speaking = false
   @Published var choices = [SharedWindow]()
   @Published var selected: CGWindowID?
   @Published var active: SharedWindow?
@@ -49,7 +54,8 @@ struct LiveGate {
   @Published var code: NSImage?
   @Published var connected = false
   private let sharing = LiveSharing()
-  private let voice = LiveVoice()
+  private let voice: any LiveAudio
+  private var audioTurn = UUID()
   private let marker = LiveMarker()
   private var capture: Task<Void, Never>?
   private var planning: Task<Void, Never>?
@@ -57,6 +63,10 @@ struct LiveGate {
   private var goal = ""
   private var history = [String]()
   private var session = UUID()
+
+  init(voice: (any LiveAudio)? = nil) {
+    self.voice = voice ?? LiveVoice()
+  }
 
   func choose() {
     guard active == nil else { return }
@@ -179,35 +189,48 @@ struct LiveGate {
 
   private func stopListening() {
     handsFree = false
+    endAudioTurn()
+  }
+
+  // Finish a single recording or playback without revoking the user's hands-free choice.
+  private func endAudioTurn() {
+    audioTurn = UUID()
     speechDelay?.cancel()
     speechDelay = nil
     listening = false
+    speaking = false
     voice.stop()
   }
 
   func dictate(continuous: Bool = false) {
-    if listening {
+    guard !key.isEmpty else { return }
+    if listening || handsFree || speaking {
       pause()
+      return
+    }
+    if continuous && !draft.isEmpty {
+      status = "Send or clear your draft before starting hands-free mode."
       return
     }
     pause()
     handsFree = continuous
-    if continuous {
-      speakAnswers = false
-      draft = ""
-    }
     listen()
   }
 
   private func listen() {
-    let id = session
+    audioTurn = UUID()
+    let id = audioTurn
+    let prefix = draft
     listening = true
     Task { [self] in
-      guard id == session, listening else { return }
+      guard id == audioTurn, listening else { return }
       await voice.listen(
-        update: { [weak self] text in self?.transcribed(text) },
+        update: { [weak self] text in
+          guard let self, id == self.audioTurn else { return }
+          self.transcribed(text, prefix: prefix)
+        },
         ended: { [weak self] ok in
-          guard let self else { return }
+          guard let self, id == self.audioTurn else { return }
           self.listening = false
           if !ok {
             self.stopListening()
@@ -219,24 +242,33 @@ struct LiveGate {
     }
   }
 
-  private func transcribed(_ text: String) {
-    guard listening, draft != text else { return }
+  private func transcribed(_ transcript: String, prefix: String) {
+    let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard listening, !text.isEmpty else { return }
+    if !handsFree {
+      // Recognition revises the whole utterance. Never overwrite the original typed draft.
+      let separator = prefix.isEmpty || prefix.last?.isWhitespace == true ? "" : " "
+      draft = prefix + separator + text
+      return
+    }
+    guard draft != text else { return }
     draft = text
-    guard handsFree else { return }
     cancelAction()
     speechDelay?.cancel()
-    switch text.lowercased().trimmingCharacters(in: .punctuationCharacters) {
+    let edges = CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines)
+    switch text.lowercased().trimmingCharacters(in: edges) {
     case "stop live":
       stop()
       return
     case "pause", "pause live":
+      draft = ""
       pause()
       return
     default: break
     }
     speechDelay = Task {
       try? await Task.sleep(for: .milliseconds(1800))
-      guard !Task.isCancelled, handsFree, draft == text else { return }
+      guard !Task.isCancelled, handsFree, draft == text, active != nil, !key.isEmpty else { return }
       guard gate.remaining > 0, text.utf8.count <= 2000 else {
         pause()
         status = "Voice paused. Check request budget and direction length."
@@ -246,6 +278,29 @@ struct LiveGate {
       draft = ""
       handsFree = true
       listen()
+    }
+  }
+
+  func readAnswer(_ text: String) {
+    guard speakAnswers else { return }
+    endAudioTurn()
+    let id = audioTurn
+    speaking = true
+    voice.speak(text) { [weak self] finished in
+      guard let self, self.audioTurn == id else { return }
+      guard finished, self.handsFree, self.gate.remaining > 0 else {
+        self.stopListening()
+        return
+      }
+      // Leave an echo gap for the speakers. A pause, lock, new request or closed
+      // panel invalidates this turn and must never reactivate the microphone.
+      self.speechDelay = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled, let self, self.audioTurn == id, self.handsFree else { return }
+        self.speechDelay = nil
+        self.speaking = false
+        self.listen()
+      }
     }
   }
 
@@ -283,7 +338,7 @@ struct LiveGate {
         switch step.action {
         case .point, .answer:
           status = step.text
-          if speakAnswers { voice.speak(step.text) }
+          readAnswer(step.text)
         case .press, .insert:
           let target = try window.resolve(step)
           pending = target

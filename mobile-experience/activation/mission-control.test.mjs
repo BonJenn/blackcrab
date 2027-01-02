@@ -25,3 +25,16 @@ test("Threads and its native sidebar both expose the registered Mission Control 
     assert.equal(digest(read(addition.template)), addition.sha256);
   }
 });
+
+test("desktop and mobile share the same scoped working subagent selection and press checks", () => {
+  function selector(path) {
+    const source = read(path).toString();
+    const offset = source.indexOf("function workingParent(");
+    assert.notEqual(offset, -1);
+    return source.slice(offset);
+  }
+  assert.equal(
+    selector("./adapters/missionControl.ts"),
+    selector("../../managed-desktop/patches/mission/missionRows.ts"),
+  );
+});

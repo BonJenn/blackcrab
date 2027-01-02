@@ -1,20 +1,45 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
-import { pickComposerImages, pickComposerMedia } from "../.generated/native-ui/apps/mobile/src/lib/composerImages";
+import { composerStripAttachments, pickComposerImages, pickComposerMedia } from "../.generated/native-ui/apps/mobile/src/lib/composerImages";
 import { isForegroundHandoffActive } from "../.generated/native-ui/apps/mobile/src/lib/foreground-handoff";
 import { ComposerAttachmentButton } from "../.generated/native-ui/apps/mobile/src/features/threads/ComposerAttachmentButton";
+import { canUploadComposerAttachment } from "../.generated/native-ui/apps/mobile/src/lib/composerAttachmentUploadQueue";
+import {
+  acquireAudioSession, isAudioSessionOwner, releaseAudioSession,
+} from "../.generated/native-ui/apps/mobile/src/lib/audioSession";
 
 const picker = vi.hoisted(() => ({
   requestCameraPermissionsAsync: vi.fn(),
+  UIImagePickerControllerQualityType: { Medium: 1 },
   launchCameraAsync: vi.fn(),
   launchImageLibraryAsync: vi.fn(),
 }));
 vi.mock("expo-image-picker", () => picker);
 vi.mock("expo-crypto", () => ({ randomUUID: () => "photo-id" }));
+const mic = vi.hoisted(() => vi.fn());
+vi.mock("expo-audio", () => ({
+  AudioModule: {},
+  requestRecordingPermissionsAsync: mic,
+  setAudioModeAsync: async () => {},
+  setIsAudioActiveAsync: async () => {},
+}));
+const files = vi.hoisted(() => ({ copy: vi.fn(), base64: vi.fn(), size: vi.fn() }));
 vi.mock("expo-file-system", () => ({
+  FileMode: { ReadOnly: "r", WriteOnly: "w" },
+  Paths: { document: { uri: "file:///documents" } },
+  Directory: class {
+    uri: string;
+    constructor(root: { uri: string }, name: string) { this.uri = root.uri + "/" + name; }
+    create() {}
+  },
   File: class {
-    size = 3;
-    async base64() { return "YWJj"; }
+    uri: string;
+    constructor(root: string | { uri: string }, name?: string) {
+      this.uri = typeof root === "string" ? root : root.uri + "/" + name;
+    }
+    get size() { return files.size(this.uri); }
+    async copy(destination: { uri: string }) { files.copy(this.uri, destination.uri); }
+    async base64() { return files.base64(); }
   },
 }));
 vi.mock("../.generated/native-ui/apps/mobile/src/lib/composerImageFit", () => ({
@@ -32,6 +57,9 @@ const camera = { existingCount: 0, source: "camera" } as const;
 beforeEach(() => {
   vi.resetAllMocks();
   picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
+  mic.mockResolvedValue({ granted: true });
+  files.size.mockReturnValue(3);
+  files.base64.mockReturnValue("YWJj");
 });
 
 it("offers camera and library with or without file support and respects the draft lock", () => {
@@ -42,7 +70,15 @@ it("offers camera and library with or without file support and respects the draf
   images.props.onPressAction({ nativeEvent: { event: "camera" } });
   expect(onPickMedia).toHaveBeenCalledWith("camera");
   const all = ComposerAttachmentButton({ onPickMedia, onPickFiles });
-  expect(all.props.actions).toContainEqual(expect.objectContaining({ id: "files" }));
+  expect(all.props.actions.map((a: { id: string }) => a.id)).toEqual(["camera", "photos", "files"]);
+  const onRecordVideo = vi.fn();
+  const videoMenu = ComposerAttachmentButton({ onPickMedia, onPickFiles, onRecordVideo });
+  expect(videoMenu.props.actions.map((a: { title: string }) => a.title)).toEqual([
+    "Take Photo", "Record Video", "Photo Library", "Choose Files",
+  ]);
+  videoMenu.props.onPressAction({ nativeEvent: { event: "video" } });
+  expect(onRecordVideo).toHaveBeenCalledOnce();
+  expect(onPickMedia).toHaveBeenCalledTimes(1);
   all.props.onPressAction({ nativeEvent: { event: "photos" } });
   all.props.onPressAction({ nativeEvent: { event: "files" } });
   expect(onPickMedia).toHaveBeenLastCalledWith("library");
@@ -64,6 +100,7 @@ it("uses the camera alone and converts the captured photo into a previewable att
     type: "image", previewUri: "file:///capture.jpg", dataUrl: "data:image/jpeg;base64,YWJj",
   }]);
   expect(picker.launchCameraAsync).toHaveBeenCalledWith(expect.objectContaining({ mediaTypes: ["images"] }));
+  expect(mic).not.toHaveBeenCalled();
   expect(picker.launchImageLibraryAsync).not.toHaveBeenCalled();
   expect(isForegroundHandoffActive()).toBe(false);
 });
@@ -92,6 +129,7 @@ it("checks attachment capacity before requesting permission", async () => {
   const result = await pickComposerMedia({ ...camera, existingCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS });
   expect(result.error).toMatch(/attach up to/);
   expect(picker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
+  expect(mic).not.toHaveBeenCalled();
 });
 
 it("keeps multi-select and video support for library picks without camera permission", async () => {
@@ -102,4 +140,93 @@ it("keeps multi-select and video support for library picks without camera permis
     selectionLimit: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1,
   }));
   expect(picker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
+  expect(mic).not.toHaveBeenCalled();
+});
+
+const video = { source: "video", existingCount: 0, maxVideoBytes: 1024 } as const;
+
+it.each([
+  ["clip.MOV", "video/quicktime"],
+  ["clip.mp4", "video/mp4"],
+])("copies %s to the preview strip without base64 or library access", async (name, mimeType) => {
+  const uri = "file:///camera/" + name;
+  const stopReading = vi.fn();
+  acquireAudioSession("speech", stopReading);
+  picker.launchCameraAsync.mockImplementation(async () => {
+    expect(isForegroundHandoffActive()).toBe(true);
+    expect(isAudioSessionOwner(acquireAudioSession("speech"))).toBe(false);
+    return { canceled: false, assets: [{ uri, type: "video", fileName: null }] };
+  });
+  const { attachments, error } = await pickComposerMedia(video);
+  expect(error).toBeNull();
+  expect(stopReading).toHaveBeenCalledOnce();
+  expect(mic).toHaveBeenCalledOnce();
+  expect(picker.launchCameraAsync).toHaveBeenCalledWith({
+    mediaTypes: ["videos"], base64: false, videoQuality: 1, videoMaxDuration: 60,
+  });
+  const fileUri = "file:///documents/t3-composer-attachments/photo-id-" + name;
+  expect(files.copy).toHaveBeenCalledWith(uri, fileUri);
+  expect(files.base64).not.toHaveBeenCalled();
+  expect(picker.launchImageLibraryAsync).not.toHaveBeenCalled();
+  expect(canUploadComposerAttachment(attachments[0], {
+    environment: { capabilities: { fileAttachments: { maxUploadBytes: video.maxVideoBytes } } },
+  })).toBe(true);
+  expect(composerStripAttachments(attachments)).toEqual([{
+    type: "file", id: "photo-id", name, fileUri, mimeType, sizeBytes: 3,
+  }]);
+  expect(isForegroundHandoffActive()).toBe(false);
+});
+
+it("requires a file-capable host and an available slot before opening the video camera", async () => {
+  const unsupported = await pickComposerMedia({ source: "video", existingCount: 0 });
+  expect(unsupported.error).toMatch(/unavailable/);
+  const full = await pickComposerMedia({ ...video, existingCount: PROVIDER_SEND_TURN_MAX_ATTACHMENTS });
+  expect(full.error).toMatch(/attach up to/);
+  expect(picker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
+  expect(mic).not.toHaveBeenCalled();
+});
+
+it("keeps an ongoing dictation in another thread in control of the microphone", async () => {
+  const recording = acquireAudioSession("recording");
+  try {
+    expect((await pickComposerMedia(video)).error).toMatch(/Finish recording/);
+    expect(isAudioSessionOwner(recording)).toBe(true);
+    expect(picker.requestCameraPermissionsAsync).not.toHaveBeenCalled();
+  } finally {
+    await releaseAudioSession(recording);
+  }
+});
+
+it("checks camera then microphone permission, and restores audio and foreground on cancel", async () => {
+  picker.requestCameraPermissionsAsync.mockResolvedValueOnce({ granted: false });
+  expect((await pickComposerMedia(video)).error).toMatch(/camera.*Settings/);
+  expect(mic).not.toHaveBeenCalled();
+  mic.mockResolvedValueOnce({ granted: false });
+  expect((await pickComposerMedia(video)).error).toMatch(/microphone.*Settings/);
+  expect(picker.launchCameraAsync).not.toHaveBeenCalled();
+  picker.launchCameraAsync.mockResolvedValue({ canceled: true, assets: null });
+  expect(await pickComposerMedia(video)).toEqual({ attachments: [], error: null });
+  expect(files.copy).not.toHaveBeenCalled();
+  expect(isForegroundHandoffActive()).toBe(false);
+  const playback = acquireAudioSession("playback");
+  expect(isAudioSessionOwner(playback)).toBe(true);
+  await releaseAudioSession(playback);
+});
+
+it("rejects failed, non-video and oversized camera results without creating a draft file", async () => {
+  picker.launchCameraAsync.mockRejectedValueOnce(new Error("private native details"));
+  expect((await pickComposerMedia(video)).error).toMatch(/^Could not open the video camera/);
+  picker.launchCameraAsync.mockResolvedValueOnce({
+    canceled: false, assets: [{ type: "image", uri: "file:///capture.jpg" }],
+  });
+  expect((await pickComposerMedia(video)).error).toMatch(/Could not read/);
+  files.size.mockReturnValue(1025);
+  picker.launchCameraAsync.mockResolvedValueOnce({
+    canceled: false, assets: [{ type: "video", uri: "file:///capture.mov", fileSize: 10 }],
+  });
+  const oversized = await pickComposerMedia(video);
+  expect(oversized.attachments).toEqual([]);
+  expect(oversized.error).toMatch(/limit|larger|exceed/i);
+  expect(files.copy).not.toHaveBeenCalled();
+  expect(isForegroundHandoffActive()).toBe(false);
 });

@@ -19,11 +19,14 @@ test('the /resume command is four patches whose digests and diffs match',async()
  }
 });
 
-test('each patch comes last for its file, so the build applies it on the final earlier state',()=>{
+test('resume patches retain their exact predecessors and only the voice composer follows them',()=>{
  for(const entry of entries){
   const sameTarget=registry.filter(patch=>patch.target===entry.target);
-  assert.equal(sameTarget.at(-1).id,entry.id);
-  if(sameTarget.length>1)assert.equal(sameTarget.at(-2).afterSha256,entry.beforeSha256);
+  const index=sameTarget.indexOf(entry);
+  const successors=sameTarget.slice(index+1);
+  assert.deepEqual(successors.map(patch=>patch.id),entry.id==='resume-command-composer'?['voice-ChatComposer']:[]);
+  if(index>0)assert.equal(sameTarget[index-1].afterSha256,entry.beforeSha256);
+  if(successors.length)assert.equal(successors[0].beforeSha256,entry.afterSha256);
  }
 });
 

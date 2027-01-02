@@ -160,7 +160,84 @@ brand_files = [
 # processing and upload behavior are identical for camera and library images.
 media_callback = '(source: "library" | "camera") => Promise<void>'
 draft_media_prop = ('readonly onPickDraftMedia: () => Promise<void>;', f'readonly onPickDraftMedia: {media_callback};', 1)
-add('src/features/threads/ThreadDetailScreen.tsx', [draft_media_prop])
+# Keep microphone and playback in the one application-wide audio arbiter.
+add('src/lib/audioSession.ts', [
+ ('readonly kind: "playback" | "recording";', 'readonly kind: "playback" | "recording" | "speech";', 1),
+ ('if (kind === "playback" && owner?.kind === "recording"', 'if (kind !== "recording" && owner?.kind === "recording"', 1),
+ ('  nativePlayback = false,\n): Promise<boolean>', '  nativePlayback = false,\n  backgroundRecording = false,\n): Promise<boolean>', 1),
+ ('      shouldPlayInBackground: false,', '      shouldPlayInBackground: token.kind === "speech",\n      allowsBackgroundRecording: token.kind === "recording" && backgroundRecording,', 1),
+ ('await setAudioModeAsync({ allowsRecording: false });', 'await setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false });', 1),
+ ('      if (token.kind === "recording") await setAudioModeAsync(', '      if (token.kind === "speech") await setAudioModeAsync({ shouldPlayInBackground: false });\n      if (token.kind === "recording") await setAudioModeAsync(', 1),
+ ('if (token.kind === "recording") await setIsAudioActiveAsync(false);', 'if (token.kind !== "playback") await setIsAudioActiveAsync(false);', 1),
+])
+add('src/features/voice-input/VoiceInputProvider.tsx', [
+ ('import { Platform } from "react-native";', """import { Platform } from "react-native";
+import { beginForegroundHandoff } from "../../lib/foreground-handoff";
+import { beginCompletion, speech, voicePreferences } from "./voiceRuntime";
+import { keepRecording } from "./voicePolicy";""", 1),
+ ('    void session.controller.appMovedToBackground();', """    if (!keepRecording(Platform.OS, voicePreferences.get().background, session.controller.currentState.phase)) {
+      void session.controller.appMovedToBackground();
+    }""", 1),
+ ('        await activateAudioSession(token);', '        await activateAudioSession(token, false, Platform.OS === "ios" && voicePreferences.get().background);', 1),
+ ('  get.addFinalizer(() => {\n    permission.dispose();', """  const interruption = speech?.addListener("onVoiceInterrupted", () => {
+    void session.controller.interruptRecording();
+  });
+  // The updater normally reloads when iOS backgrounds. Hold the same guard as
+  // camera and picker handoffs until the draft has been safely committed.
+  let endHandoff: (() => void) | null = null;
+  let endTask: (() => void) | null = null;
+  const unsubscribe = session.subscribe(() => {
+    if (!speech) return;
+    const state = session.controller.currentState;
+    if (voiceInputBlocksSubmission(state) && voicePreferences.get().background) {
+      endHandoff ??= beginForegroundHandoff();
+    } else {
+      endHandoff?.();
+      endHandoff = null;
+    }
+    if (endHandoff && state.phase === "transcribing") {
+      endTask ??= beginCompletion(() => {});
+    } else {
+      endTask?.();
+      endTask = null;
+    }
+  });
+  get.addFinalizer(() => {
+    interruption?.remove();
+    unsubscribe();
+    endTask?.();
+    endHandoff?.();
+    permission.dispose();""", 1),
+])
+add('src/features/voice-input/useVoiceInputController.ts', [
+ ('    isAvailable: global.isAvailable', '    session,\n    isAvailable: global.isAvailable', 1),
+])
+add('src/features/voice-input/voiceInputSession.ts', [
+ ('  readonly controller: VoiceInputController;', """  readonly observers = new Set<{
+    sample(duration: number, db: number | undefined): void;
+    commit(transcript: string): void;
+  }>();
+  readonly controller: VoiceInputController;""", 1),
+ ('      commitDraft: (text, selection) => this.target?.commitDraft(text, selection),', """      commitDraft: (text, selection) => {
+        if (!this.target) return;
+        this.target.commitDraft(text, selection);
+        for (const observer of this.observers) observer.commit(text);
+      },""", 1),
+ ('    this.listeners.clear();', '    this.observers.clear();\n    this.listeners.clear();', 1),
+ ('    if (!sample) return;', """    if (!sample) return;
+    for (const observer of this.observers) observer.sample(sample.durationMillis, sample.metering);
+    if (this.controller.currentState.phase !== "recording") return;""", 1),
+])
+add('src/features/threads/ThreadDetailScreen.tsx', [
+ draft_media_prop,
+ ('                        canStopThread={props.canStopThread}', """                        voiceSendAllowed={
+                          props.activePendingApprovals.length === 0 &&
+                          props.activePendingApproval === null &&
+                          props.activePendingUserInput === null &&
+                          props.selectedThreadDetailRef !== null
+                        }
+                        canStopThread={props.canStopThread}""", 1),
+])
 add('src/features/threads/ComposerAttachmentButton.tsx', [
  ('  { id: "photos",', '  { id: "camera", title: "Take Photo", image: "camera" },\n  { id: "photos",', 1),
  ('readonly onPickMedia: () => Promise<void>;', f'readonly onPickMedia: {media_callback};', 1),
@@ -234,7 +311,48 @@ add('src/lib/composerImages.ts', [
         : error instanceof Error ? error.message : "Could not open the photo library.",''', 1),
 ])
 account_recovery = {
+ 'src/features/settings/SettingsVoiceRouteScreen.tsx': [
+  ('import { VoiceModelSection }', 'import { VoiceSettings } from "../voice-input/VoiceTurn";\nimport { VoiceModelSection }', 1),
+  ('        <SettingsSection title="Transcribe on">', '        <VoiceSettings />\n        <SettingsSection title="Transcribe on">', 1),
+ ],
  'src/features/threads/ThreadComposer.tsx': [
+  ('import { useVoiceInputController }', 'import { useVoiceTurn } from "../voice-input/VoiceTurn";\nimport { canSubmitTranscript, type VoiceIntent } from "../voice-input/voicePolicy";\nimport { useVoiceInputController }', 1),
+  ('  const { text: draftMessage, attachments: draftAttachments } = useComposerDraft(composerDraftKey);', '  const { text: draftMessage, attachments: draftAttachments, context: voiceDraftContext } = useComposerDraft(composerDraftKey);', 1),
+  ('  readonly isDraft?: boolean;', '  readonly isDraft?: boolean;\n  readonly voiceSendAllowed?: boolean;', 1),
+  ('  const handleSend = async (followUp?: ActiveTurnComposerAction) => {', """  const handleSend = async (
+    followUp?: ActiveTurnComposerAction,
+    voiceIntent?: VoiceIntent,
+  ) => {""", 1),
+  ('    const stillSendable = () => {', """    if (voiceIntent && (voiceIntent.signal.aborted || !navigation.isFocused() ||
+        !canSubmitTranscript(voiceIntent, draftAtSend) || !voiceTurn.canDispatch() ||
+        pendingPastedTextAttachmentCountRef.current > 0 || pendingNativeImagePasteCountRef.current > 0)) {
+      inFlightThreadIdsRef.current.delete(threadKey);
+      return;
+    }
+    const stillSendable = () => {""", 1),
+  ('        pendingPastedTextAttachmentCountRef.current === 0 &&', '        (!voiceIntent || (canSubmitTranscript(voiceIntent, draft) && voiceTurn.canDispatch())) &&\n        pendingPastedTextAttachmentCountRef.current === 0 &&', 1),
+  ('    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));', """    const onSent = voiceTurn.beginReply();
+    const sent = await settlePromise(() => onSendMessage(followUp, stillSendable));""", 1),
+  ('    if (sent.value === null) return;', '    if (sent.value === null) return;\n    onSent(sent.value);', 1),
+  ('  const lockedProviderInstanceId = props.canSwitchProvider', """  const voiceThread = !props.hidden && !props.isDraft && !queuedEdit &&
+    props.canOperateThread && props.connectionState === "connected";
+  const voiceTurn = useVoiceTurn({
+    session: voiceInput.session,
+    thread: { environmentId: props.environmentId, threadId: props.selectedThread.id },
+    owner: composerDraftKey,
+    phase: voiceInput.state.phase,
+    empty: draftMessage === "",
+    eligible: voiceThread && composerDraftKey === composerOwnerKey &&
+      (voiceDraftContext?.records.length ?? 0) === 0 &&
+      props.voiceSendAllowed === true && !props.activeThreadBusy &&
+      !props.interactionLocked && props.queueCount === 0 && draftAttachments.length === 0 &&
+      sendBlockedReason === null && !modelUnavailable && !contextImports[composerDraftKey],
+    canRead: voiceThread,
+    canSend,
+    send: (intent) => handleSend(undefined, intent),
+  });
+  const lockedProviderInstanceId = props.canSwitchProvider""", 1),
+  ('          <ComposerDictationError', '          {voiceTurn.control}\n          <ComposerDictationError', 1),
   draft_media_prop,
   ('                supportsFiles={props.serverConfig !== null}\n', '', 1),
   ('onPickFiles={props.onPickDraftFiles}', 'onPickFiles={props.serverConfig !== null ? props.onPickDraftFiles : undefined}', 1),
@@ -455,6 +573,8 @@ additions.append({'path':'src/features/panes/paneGrid.ts','template':'adapters/p
 additions.append({'path':'src/features/panes/paneStore.ts','template':'adapters/paneStore.ts','sha256':sha((root/'adapters/paneStore.ts').read_bytes())})
 additions.append({'path':'src/features/panes/PaneCellHeader.tsx','template':'adapters/PaneCellHeader.tsx','sha256':sha((root/'adapters/PaneCellHeader.tsx').read_bytes())})
 additions.append({'path':'src/features/panes/ThreadPanesScreen.tsx','template':'adapters/ThreadPanesScreen.tsx','sha256':sha((root/'adapters/ThreadPanesScreen.tsx').read_bytes())})
+for name in ['VoiceTurn.tsx', 'voicePolicy.ts', 'voiceRuntime.ts']:
+ additions.append({'path':'src/features/voice-input/'+name,'template':'adapters/'+name,'sha256':sha((root/'adapters'/name).read_bytes())})
 for name in ['crab.ts', 'crabPreferences.ts', 'AgentCrab.tsx']:
  additions.append({'path':'src/features/crabs/'+name,'template':'adapters/'+name,'sha256':sha((root/'adapters'/name).read_bytes())})
 for name in ['MissionControlScreen.tsx', 'missionControl.ts']:

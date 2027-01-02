@@ -43,7 +43,7 @@ const PREDECESSORS: &[&str] = &[
     "c04c4d4498a552d3c1ca26c2d600ddde7ed513c8c6030d5f7ce79ece15f45e83", // 0.4.0–0.4.4
     "eda8408d56339d98d5e6905b417295add611f0afca1af73bb1da60cf5cbb2160", // 0.4.5
     "abc8ff1e6868528a97c45bd2bf37507b90887026ddac6df2e72e2c3d3d034a67", // 0.4.6–0.4.9
-    "7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d", // 0.4.10
+    "7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d", // 0.4.10–0.4.11
 ];
 #[cfg(target_os = "linux")]
 const PREDECESSORS: &[&str] = &[
@@ -54,6 +54,7 @@ const PREDECESSORS: &[&str] = &[
     "7b4a5e168d8617ebc4ad05e2739c4d2ae9289430a73f4d660b2755e965abdd03", // 0.4.8
     "eea1df4077a0eb23ca45f324a2dd7c60ce22ac665c5fccbc357d31fce41711f1", // 0.4.9
     "bbc70a27a400b2a1f486c029efed85ccdcb6b94107bc0b05f3efc722ee7775ef", // 0.4.10
+    "242e1c817990e48d76062609b86a7f3f569ed78672d184df2714185306369dff", // 0.4.11
 ];
 #[cfg(windows)]
 const PREDECESSORS: &[&str] = &[
@@ -64,6 +65,7 @@ const PREDECESSORS: &[&str] = &[
     "1bb1989c2fdd76930bb388165d7291a01c28ede515fa5769b5bdf87f95c6b12e", // 0.4.8
     "d22542049fde75d7f40ca09ea5731286cbeb6abbf163e2d712601e1efd2afe62", // 0.4.9
     "36cb4b8b6646c4ccdfa621ca17addcb249e39eefcb34f2a122fb4b9d343d20a4", // 0.4.10
+    "6838c09310abda2d420e7d51cd9ab261616d843f01e7400d69b7f48bc2835576", // 0.4.11
 ];
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 const PREDECESSORS: &[&str] = &[];

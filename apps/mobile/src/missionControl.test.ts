@@ -3,7 +3,7 @@ import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { makeRawThreadShell } from "../.generated/native-ui/apps/mobile/src/test-fixtures";
 import {
-  currentMissionTarget, missionRow, missionSections,
+  currentMissionTarget, currentSubagent, missionRow, missionSections, subagentSections,
 } from "../.generated/native-ui/apps/mobile/src/features/mission/missionControl";
 
 const mac = EnvironmentId.make("mac");
@@ -15,6 +15,56 @@ const shell = (status: ReturnType<typeof makeRawThreadShell>["status"], environm
   presentThreadShell(environment, makeRawThreadShell({ status, latestRunId: RunId.make("run") }));
 
 describe("Mission Control", () => {
+  it("groups working children by scoped parent, including cross-machine delegation", () => {
+    const local = { ...shell("completed"), id: ThreadId.make("root"), title: "Release" };
+    const server = { ...local, environmentId: build, title: "Deploy" };
+    const running = shell("running");
+    const agent = {
+      ...running, id: ThreadId.make("child"), title: "Inspect files",
+      lineage: { ...running.lineage, relationshipToParent: "subagent" as const, parentThreadId: local.id },
+    };
+    const remote = {
+      ...shell("waiting", build), id: agent.id, title: "Test iOS", hasPendingUserInput: true,
+      delegatedFrom: { environmentId: mac, threadId: local.id, title: "Stale parent name" },
+    };
+    const other = { ...agent, id: ThreadId.make("other"), environmentId: build };
+    const all = [local, server, agent, remote, other];
+    const groups = subagentSections(all, live, null, "", (thread) => thread.environmentId);
+    expect(groups.map((s) => [s.title, s.data.length])).toEqual([["Deploy", 1], ["Release", 2]]);
+    const filtered = subagentSections(all, live, build, "release ios", () => "");
+    expect(filtered).toHaveLength(1);
+    const row = filtered[0]!.data[0]!;
+    expect(row.reason).toBe("Answer requested");
+    expect(currentSubagent(row, live, all)).toBe(remote);
+    expect(currentSubagent(row, live, [agent])).toBeNull();
+    expect(currentSubagent(row, live, [{ ...remote, runtime: shell("completed").runtime }])).toBeNull();
+    expect(currentSubagent(row, new Set([mac]), all)).toBeNull();
+    const partial = subagentSections([local, remote], new Set([build]), null, "", () => "");
+    expect(partial[0]).toMatchObject({ title: "Parent unavailable", parent: null });
+    expect(partial[0]!.data[0]!.thread).toBe(remote);
+  });
+
+  it("excludes ordinary, retired, offline and side-chat threads from working subagents", () => {
+    const running = shell("running");
+    const child = {
+      ...running,
+      lineage: { ...running.lineage, relationshipToParent: "subagent" as const, parentThreadId: ThreadId.make("root") },
+    };
+    expect(subagentSections([
+      running,
+      { ...child, archivedAt: now },
+      { ...child, deletedAt: now },
+      { ...child, environmentId: build },
+      { ...child, runtime: shell("completed").runtime },
+      { ...child, runtime: shell("idle").runtime },
+      { ...child, runtime: shell("failed").runtime },
+      { ...child, lineage: { ...child.lineage, sideChat: true } },
+      { ...child, lineage: { ...child.lineage, relationshipToParent: "fork" } },
+    ], new Set([mac]), null, "", () => "")).toEqual([]);
+    expect(subagentSections([child], live, null, "", () => "")[0]?.data[0]?.reason).toBe("Running");
+    expect(missionRow(child, live, now)).toBeNull();
+  });
+
   it("projects one action for the parent when an agent or a child raises a request", () => {
     const running = shell("running");
     expect(missionRow({ ...running, hasPendingApprovals: true }, live, now))

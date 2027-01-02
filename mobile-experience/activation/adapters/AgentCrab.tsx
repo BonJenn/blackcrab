@@ -1,8 +1,9 @@
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { createAsyncStorage } from "@react-native-async-storage/async-storage";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { memo, useSyncExternalStore } from "react";
-import { Pressable, View } from "react-native";
+import { memo, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { Animated, Easing, Pressable, View, useAnimatedValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
 
@@ -10,11 +11,12 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { SheetHeader } from "../../components/ui/SheetHeader";
+import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import { cn } from "../../lib/cn";
-import { useNavigationThreadShells, useProjects } from "../../state/entities";
+import { useVisibleThreadShells, useProjects } from "../../state/entities";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
-import { colors, crabSvg, faces, projectKey, resolveCrab, threadKey } from "./crab";
+import { colors, crabPose, crabSvg, type CrabPose, faces, projectKey, resolveCrab, threadKey } from "./crab";
 import { createCrabPreferences, resolveRowCrab, type ProjectArtwork } from "./crabPreferences";
 
 const store = createCrabPreferences(createAsyncStorage("blackcrabIcons"));
@@ -22,23 +24,73 @@ function usePreferences() {
   return useSyncExternalStore(store.subscribe, store.snapshot);
 }
 
-type Thread = Pick<EnvironmentThreadShell, "environmentId" | "projectId" | "id">;
+type Thread = EnvironmentThreadShell;
+
+// Active agents only. Animate the whole glyph on the native driver so scrolling
+// and recording have no JavaScript frame callbacks or repeated SVG parsing.
+function CrabMotion({ pose, size, children }: {
+  readonly pose: "dance" | "think";
+  readonly size: number;
+  readonly children: ReactNode;
+}) {
+  const active = useAppActive();
+  const focused = useIsFocused();
+  const reduced = useReduceMotionEnabled();
+  const progress = useAnimatedValue(0);
+  const dance = pose === "dance";
+  const moving = active && focused && !reduced;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- limit the native animation to a visible, active thread list
+  useEffect(() => {
+    if (!moving) return;
+    progress.setValue(0);
+    const animation = Animated.loop(Animated.timing(progress, {
+      toValue: 1,
+      duration: dance ? 1550 : 2800,
+      easing: Easing.linear,
+      useNativeDriver: true,
+      isInteraction: false,
+    }));
+    animation.start();
+    return () => animation.stop();
+  }, [dance, moving, progress]);
+
+  if (!moving) return <>{children}</>;
+  const inputRange = [0, 0.25, 0.5, 0.75, 1];
+  const transform = [
+    { translateX: progress.interpolate({
+      inputRange, outputRange: dance ? [0, -size * 0.04, 0, size * 0.04, 0] : [0, 0, 0, 0, 0],
+    }) },
+    { translateY: progress.interpolate({
+      inputRange, outputRange: dance ? [0, -size * 0.06, 0, -size * 0.06, 0] : [0, -size * 0.03, -size * 0.03, 0, 0],
+    }) },
+    { rotate: progress.interpolate({
+      inputRange, outputRange: dance ? ["0deg", "-7deg", "0deg", "7deg", "0deg"] : ["0deg", "9deg", "9deg", "0deg", "0deg"],
+    }) },
+  ];
+  return <Animated.View style={{ transform }}>{children}</Animated.View>;
+}
 
 export const CrabArt = memo(function CrabArt(props: {
   readonly color: string;
   readonly face: string;
   readonly size: number;
+  readonly pose?: CrabPose;
 }) {
+  const art = <SvgXml xml={crabSvg(props.color, props.face, props.pose)} width={props.size} height={props.size * 7 / 8} />;
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <SvgXml xml={crabSvg(props.color, props.face)} width={props.size} height={props.size * 7 / 8} />
+      {props.pose === "dance" || props.pose === "think" ? (
+        <CrabMotion pose={props.pose} size={props.size}>{art}</CrabMotion>
+      ) : art}
     </View>
   );
 });
 
 export function useAgentCrab(thread: Thread, project?: ProjectArtwork | null) {
   const { prefs, state } = usePreferences();
-  return state === "loading" || state === "read-error" ? null : resolveRowCrab(thread, prefs, project);
+  if (state === "loading" || state === "read-error") return null;
+  const icon = resolveRowCrab(thread, prefs, project);
+  return icon && { ...icon, pose: crabPose(thread, thread.runtime?.status === "idle" && backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) };
 }
 
 export function AgentCrabIcon({ thread, size }: { readonly thread: Thread; readonly size: number }) {
@@ -121,7 +173,7 @@ export function AgentCrabSheet({ route }: StaticScreenProps<{
   const insets = useSafeAreaInsets();
   const { prefs, state } = usePreferences();
   const { environmentId, threadId } = route.params;
-  const thread = useNavigationThreadShells().find((item) =>
+  const thread = useVisibleThreadShells().find((item) =>
     item.environmentId === environmentId && item.id === threadId);
   const project = useProjects().find((item) =>
     item.environmentId === environmentId && item.id === thread?.projectId);

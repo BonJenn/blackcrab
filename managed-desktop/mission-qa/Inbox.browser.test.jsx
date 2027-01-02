@@ -11,7 +11,16 @@ vi.mock("@effect/atom-react", () => ({ useAtomValue: (value) => value }));
 vi.mock("../src/components/Sidebar.logic", () => ({
   resolveSidebarThreadStatus: (t) => (t.hasPendingApprovals ? "approval" : "ready"),
 }));
-const state = vi.hoisted(() => ({ draft: "" }));
+const state = vi.hoisted(() => ({ draft: "", visible: [] }));
+vi.mock("../src/state/entities", () => ({
+  useVisibleThreadShells: (enabled) => (enabled ? state.visible : []),
+}));
+vi.mock("../src/state/threads", () => ({
+  environmentThreadShells: { visibleThreadShellsAtom: "visible" },
+}));
+vi.mock("../src/rpc/atomRegistry", () => ({
+  appAtomRegistry: { get: (atom) => (atom === "visible" ? state.visible : atom) },
+}));
 vi.mock("../src/composerDraftStore", async () => ({
   DraftId: { make: (id) => id },
   useComposerDraftStore: {
@@ -33,6 +42,7 @@ const props = () => {
     updatedAt: "2026-02-02T11:00:00Z",
     pullRequests: [],
   }));
+  state.visible = [...threads];
   return {
     connected,
     projects,
@@ -46,10 +56,68 @@ const props = () => {
     }),
   };
 };
+it("opens on live child crabs across machines, including a remote delegated to a local parent", async () => {
+  const inputs = props();
+  const child = {
+    ...inputs.threads[0],
+    id: "child",
+    title: "Index files",
+    runtime: { status: "running" },
+    hasPendingApprovals: false,
+    lineage: { relationshipToParent: "subagent", parentThreadId: "same-thread" },
+  };
+  const remote = {
+    ...child,
+    title: "Test remote",
+    environmentId: "build",
+    lineage: { relationshipToParent: null, parentThreadId: null },
+    delegatedFrom: { environmentId: "mac", threadId: "same-thread", title: "Old title" },
+  };
+  state.visible.push(
+    child,
+    remote,
+    { ...child, title: "Cached child", environmentId: "cached" },
+    { ...child, id: "old", title: "Finished child", runtime: { status: "completed" } },
+  );
+  await using screen = await render(<MissionControl {...inputs} />);
+  await screen.getByRole("button", { name: /Mission Control/ }).click();
+  await expect.element(page.getByText("2 active subagents")).toBeVisible();
+  await expect.element(page.getByText("Request from mac")).toBeVisible();
+  await expect.element(page.getByText("Index files")).toBeVisible();
+  await expect.element(page.getByText("Test remote")).toBeVisible();
+  expect(document.body.innerText).not.toMatch(
+    /Cached child|Finished child|Old title|Request from build/,
+  );
+  expect(document.querySelectorAll("section button img")).toHaveLength(2);
+  await page.getByRole("searchbox").fill("mac app");
+  await expect.element(page.getByText("Index files")).not.toBeInTheDocument();
+  await page.getByText("Test remote").click();
+  expect(inputs.navigate).toHaveBeenCalledExactlyOnceWith(remote);
+  expect(inputs.draft).not.toHaveBeenCalled();
+});
+it("rechecks visible live child identity before opening from a stale card", async () => {
+  const inputs = props();
+  state.visible.push({
+    ...inputs.threads[0],
+    id: "child",
+    title: "Watch checks",
+    runtime: { status: "waiting" },
+    lineage: { relationshipToParent: "subagent", parentThreadId: "same-thread" },
+  });
+  await using screen = await render(<MissionControl {...inputs} />);
+  await screen.getByRole("button", { name: /Mission Control/ }).click();
+  await expect.element(page.getByText("Watch checks")).toBeVisible();
+  state.visible = inputs.threads;
+  await page.getByText("Watch checks").click();
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  expect(inputs.navigate).not.toHaveBeenCalled();
+});
 it("filters live machines and opens the exact scoped request, including duplicate thread IDs", async () => {
   const inputs = props();
   await using screen = await render(<MissionControl {...inputs} />);
   await screen.getByRole("button", { name: /Mission Control/ }).click();
+  await expect.element(page.getByText("No active subagents")).toBeVisible();
+  await page.getByRole("button", { name: "Inbox", exact: true }).click();
   await expect.element(page.getByText("Request from mac")).toBeVisible();
   expect(document.body.innerText).not.toContain("Request from cached");
   await page.getByRole("searchbox").fill("build");

@@ -1,3 +1,5 @@
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
@@ -106,4 +108,87 @@ export function missionSections(
     );
     return { title, data };
   });
+}
+
+/** The navigation list folds these children into parents. Read tag-filtered visible shells instead. */
+function workingParent(thread: EnvironmentThreadShell, live: ReadonlySet<string>) {
+  if (
+    !live.has(thread.environmentId) ||
+    thread.deletedAt != null ||
+    thread.archivedAt != null ||
+    thread.lineage.sideChat ||
+    (!threadRuntimeIsActive(thread.runtime) &&
+      !(thread.runtime?.status === "idle" && backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks)))
+  ) return null;
+  if (thread.delegatedFrom) return thread.delegatedFrom;
+  if (thread.lineage.relationshipToParent !== "subagent" || !thread.lineage.parentThreadId) return null;
+  return { environmentId: thread.environmentId, threadId: thread.lineage.parentThreadId };
+}
+
+export function currentSubagent(
+  row: MissionRow,
+  live: ReadonlySet<string>,
+  visible: readonly EnvironmentThreadShell[],
+) {
+  const thread = visible.find((t) => t.environmentId === row.thread.environmentId && t.id === row.thread.id);
+  return thread && workingParent(thread, live) ? thread : null;
+}
+
+export function subagentSections(
+  visible: readonly EnvironmentThreadShell[],
+  live: ReadonlySet<string>,
+  environmentId: string | null,
+  query: string,
+  location: (thread: EnvironmentThreadShell) => string,
+) {
+  const parents = new Map<string, EnvironmentThreadShell>();
+  const groups = new Map<string, {
+    key: string; title: string; parent: EnvironmentThreadShell | null; data: MissionRow[];
+  }>();
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  for (const t of visible) {
+    if (live.has(t.environmentId) && !t.archivedAt && !t.deletedAt && !t.lineage.sideChat) {
+      parents.set(JSON.stringify([t.environmentId, t.id]), t);
+    }
+  }
+  for (const thread of visible) {
+    if (environmentId !== null && thread.environmentId !== environmentId) continue;
+    const ref = workingParent(thread, live);
+    if (!ref) continue;
+    const key = JSON.stringify([ref.environmentId, ref.threadId]);
+    // Never surface a cached or hidden parent title from a delegated task.
+    const parent = parents.get(key) ?? null;
+    const title = parent ? parent.title.trim() || "Untitled thread" : "Parent unavailable";
+    const status = thread.runtime?.status;
+    const reason =
+      thread.hasPendingApprovals ? "Approval requested" :
+      thread.hasPendingUserInput ? "Answer requested" :
+      status === "queued" ? "Queued" :
+      status === "preparing" || status === "starting" ? "Starting" :
+      status === "waiting" || thread.blockedOnThreadWait ? "Waiting" :
+      status === "idle" ? "Background work" : "Running";
+    if (terms.length) {
+      const text = [title, parent && location(parent), thread.title, location(thread),
+        thread.branch, thread.modelSelection.model, reason].join(" ").toLowerCase();
+      if (!terms.every((term) => text.includes(term))) continue;
+    }
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, title, parent, data: [] };
+      groups.set(key, group);
+    }
+    group.data.push({
+      key: JSON.stringify([thread.environmentId, thread.id]),
+      thread,
+      bucket: thread.hasPendingApprovals || thread.hasPendingUserInput ? "Needs you" : "Working",
+      reason,
+      time: Date.parse(thread.runtime?.activityStartedAt ?? thread.latestRun?.startedAt ??
+        thread.latestRun?.requestedAt ?? thread.createdAt) || 0,
+    });
+  }
+  const sections = [...groups.values()];
+  for (const section of sections) {
+    section.data.sort((a, b) => a.time - b.time || a.key.localeCompare(b.key));
+  }
+  return sections.sort((a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
 }

@@ -8,6 +8,7 @@ import {
   resolveCrab,
   threadKey,
   crabSvg,
+  crabPose,
 } from "./patches/crabs/crab.ts";
 
 test("automatic shells group a project while faces remain stable across moves and renames", () => {
@@ -65,4 +66,47 @@ test("damaged settings cannot inject markup or external images into crab artwork
     assert.match(svg, /viewBox="0 0 64 56"/);
     assert.doesNotMatch(svg, /<(?:script|image|foreignObject)|href=|url\(/i);
   }
+});
+
+test("only ongoing work dances and explicit requests always take precedence", () => {
+  const running = { runtime: { status: "running", activeRunId: "now" } };
+  assert.equal(crabPose(running), "dance");
+  assert.equal(crabPose({ ...running, blockedOnThreadWait: true }), "think");
+  for (const status of ["preparing", "starting", "queued", "waiting"]) {
+    assert.equal(crabPose({ runtime: { status } }), "think");
+  }
+  for (const flags of [
+    { hasPendingApprovals: true },
+    { hasPendingUserInput: true },
+    { pendingSubagentRequest: "approval" },
+    { pendingSubagentRequest: "user_input" },
+    { pendingGuestMessageCount: 1 },
+  ]) {
+    assert.equal(crabPose({ ...running, ...flags }), "still");
+  }
+  const ended = { status: "running", turnEnded: true, runId: "now" };
+  assert.equal(crabPose({ ...running, latestRun: ended }), "relax");
+  assert.equal(crabPose({ ...running, latestRun: { ...ended, runId: "old" } }), "dance");
+});
+
+test("resting crabs sleep on idle and keep their assigned identity on wake", () => {
+  assert.equal(crabPose({}), "still");
+  assert.equal(crabPose({ runtime: null, latestRun: null }), "sleep");
+  assert.equal(crabPose({ runtime: { status: "idle" } }), "sleep");
+  assert.equal(crabPose({ runtime: { status: "idle" } }, true), "think");
+  const done = { runtime: null, latestRun: { status: "completed" } };
+  assert.equal(crabPose(done), "relax");
+  assert.equal(crabPose({ ...done, settledOverride: "settled" }), "sleep");
+  assert.equal(crabPose({ ...done, hasActionableProposedPlan: true }), "still");
+  for (const status of ["failed", "interrupted"]) {
+    assert.equal(crabPose({ runtime: { status } }), "still");
+  }
+  const normal = crabSvg("Sky", "Starry");
+  const relaxed = crabSvg("Sky", "Starry", "relax");
+  const sleeping = crabSvg("Sky", "Starry", "sleep");
+  assert.equal(new Set([normal, relaxed, sleeping]).size, 3);
+  assert.match(sleeping, /#64c6ff/);
+  assert.doesNotMatch(sleeping, /#fff4a6/);
+  assert.match(relaxed, /#fff4a6/);
+  assert.equal(crabSvg("Sky", "Starry", "dance"), normal);
 });

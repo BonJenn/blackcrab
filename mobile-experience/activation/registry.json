@@ -1600,7 +1600,7 @@
     {
       "path": "src/features/crabs/crab.ts",
       "template": "adapters/crab.ts",
-      "sha256": "fb3ff394bac7054916a74874ed875085762e01139643a06d4c4632f52353bf8c"
+      "sha256": "57037c97ee0399f36bfce44449b5a8ed97af9a02b25fbde463477891f3e47232"
     },
     {
       "path": "src/features/crabs/crabPreferences.ts",
@@ -1610,17 +1610,17 @@
     {
       "path": "src/features/crabs/AgentCrab.tsx",
       "template": "adapters/AgentCrab.tsx",
-      "sha256": "2d7eebcc7bc6ff506876c33fcdb7fe87d6a82eb15a42ca3b9b51ce74d798312b"
+      "sha256": "595d63e848cf7cc2f2e1a92fa4cf16df91f940c2629d2345aea339d8bdac2a06"
     },
     {
       "path": "src/features/mission/MissionControlScreen.tsx",
       "template": "adapters/MissionControlScreen.tsx",
-      "sha256": "e3ed5734f57dea57983a3df87f9a9226ea32b96fc217dc00dd9708e7092cfd5e"
+      "sha256": "69c0aa6aa73ad32913bbd56d8e149c96761d5ea3e8bc395c75a135c1391a008e"
     },
     {
       "path": "src/features/mission/missionControl.ts",
       "template": "adapters/missionControl.ts",
-      "sha256": "1b9ec907f6e58e8f5e70109fb065aad2c5d5d3d327df3ed3ce90e87fd0111feb"
+      "sha256": "08d9b6249949cf0ae3ad86981d73e9c41536b5dc2bca96330d18f9a521e872a5"
     }
   ],
   "rootAdditions": [

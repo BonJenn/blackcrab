@@ -1,8 +1,12 @@
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Dialog, DialogPopup, DialogTitle, DialogDescription } from "../ui/dialog";
 import { Button } from "../ui/button";
 import {
   type CrabPrefs,
+  type CrabPose,
+  type CrabActivity,
+  crabPose,
   colors,
   faces,
   parsePrefs,
@@ -11,8 +15,15 @@ import {
   resolveCrab,
   crabSvg,
 } from "./crab";
+import "./crabMotion.css";
 
-export type CrabTarget = { environmentId: string; projectId: string; id: string; title: string };
+export type CrabTarget = CrabActivity & {
+  pendingBackgroundTasks?: Parameters<typeof backgroundWorkHoldsCompletion>[0];
+  environmentId: string;
+  projectId: string;
+  id: string;
+  title: string;
+};
 
 const key = "blackcrab.agentIcons.v1";
 const listeners = new Set<() => void>();
@@ -66,11 +77,21 @@ function update(edit: (before: CrabPrefs) => CrabPrefs) {
 }
 
 const icons = new Map<string, string>();
-function Picture({ color, face, width }: { color: string; face: string; width: number }) {
-  const name = color + " " + face;
+function Picture({
+  color,
+  face,
+  width,
+  pose = "still",
+}: {
+  color: string;
+  face: string;
+  width: number;
+  pose?: CrabPose;
+}) {
+  const name = color + " " + face + " " + pose;
   let src = icons.get(name);
   if (!src) {
-    src = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(crabSvg(color, face));
+    src = "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(crabSvg(color, face, pose));
     icons.set(name, src);
   }
   return (
@@ -78,6 +99,7 @@ function Picture({ color, face, width }: { color: string; face: string; width: n
       className="pointer-events-none block shrink-0 select-none"
       width={width}
       height={Math.round((width * 7) / 8)}
+      data-crab-pose={pose}
       draggable={false}
       alt=""
       src={src}
@@ -108,7 +130,17 @@ export function AgentCrab({
       !prefs.agents[threadKey(thread.environmentId, thread.id)])
   )
     return children ?? null;
-  return <Picture {...identity(thread, prefs)} width={width} />;
+  return (
+    <Picture
+      {...identity(thread, prefs)}
+      width={width}
+      pose={crabPose(
+        thread,
+        thread.runtime?.status === "idle" &&
+          backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []),
+      )}
+    />
+  );
 }
 
 export function CrabToggle() {
@@ -286,7 +318,15 @@ export function CrabButton({ thread }: { thread: CrabTarget }) {
           title={crab.color + " · " + crab.face + " · Customize crab"}
           onClick={() => show(true)}
         >
-          <Picture {...crab} width={25} />
+          <Picture
+            {...crab}
+            width={25}
+            pose={crabPose(
+              thread,
+              thread.runtime?.status === "idle" &&
+                backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []),
+            )}
+          />
         </button>
       )}
       {open && <CrabEditor thread={thread} close={() => show(false)} />}

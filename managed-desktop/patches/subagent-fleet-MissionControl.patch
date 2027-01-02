@@ -1,0 +1,284 @@
+--- a/apps/web/src/components/mission/MissionControl.tsx
++++ b/apps/web/src/components/mission/MissionControl.tsx
+@@ -1,5 +1,8 @@
+ import { AgentCrab, CrabToggle } from "../crabs/AgentCrab";
+ import { useAtomValue } from "@effect/atom-react";
++import { useVisibleThreadShells } from "../../state/entities";
++import { environmentThreadShells } from "../../state/threads";
++import { appAtomRegistry } from "../../rpc/atomRegistry";
+ import { liveShellEnvironmentIdsAtom } from "../../state/shell";
+ import { useState } from "react";
+ import {
+@@ -13,6 +16,7 @@
+   MoonIcon,
+   RadarIcon,
+   TicketIcon,
++  WorkflowIcon,
+ } from "lucide-react";
+ import type {
+   EnvironmentThreadShell as Thread,
+@@ -24,13 +28,21 @@
+ import { useNowMinute } from "../../hooks/useNowMinute";
+ import type { NewThreadHandler } from "../../hooks/useHandleNewThread";
+ import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
+-import { missionRow, missionSections, type MissionBucket } from "./missionRows";
++import {
++  currentSubagent,
++  missionRow,
++  missionSections,
++  subagentSections,
++  type MissionBucket,
++  type MissionRow,
++} from "./missionRows";
+ import { ticketStorageKey, ticketPrompt, type Ticket } from "./tickets";
+ import { Arena } from "./Arena";
+ import { Resources } from "./Resources";
+ import { Tasks } from "./Tasks";
+
+ const tabs = [
++  ["Subagents", WorkflowIcon],
+   ["Inbox", InboxIcon],
+   ["Model Arena", Columns2Icon],
+   ["Resources", CpuIcon],
+@@ -63,7 +75,7 @@
+   newThread,
+ }: Props) {
+   const [visible, show] = useState(false);
+-  const [tab, select] = useState<(typeof tabs)[number][0]>("Inbox");
++  const [tab, select] = useState<(typeof tabs)[number][0]>("Subagents");
+   const [filter, setFilter] = useState<MissionBucket | null>(null);
+   const [query, search] = useState("");
+   const [machine, setMachine] = useState("");
+@@ -87,12 +99,25 @@
+     byProject.get(JSON.stringify([t.environmentId, t.projectId])) ??
+     labels.get(t.environmentId) ??
+     t.environmentId;
++  const children = useVisibleThreadShells(visible && tab === "Subagents");
++  const families = subagentSections(children, live, machine || null, query, location);
++  const agents = families.reduce((total, group) => total + group.data.length, 0);
+   const sections =
+     visible && tab === "Inbox" ? missionSections(rows, machine || null, query, location) : [];
+   const shown = sections.filter((s) => (!filter || s.title === filter) && s.data.length);
+   const open = (t: Thread) => {
+     show(false);
+     navigate(t);
++  };
++  const openAgent = (row: MissionRow) => {
++    const snapshots = appAtomRegistry.get(liveShellEnvironmentIdsAtom);
++    const child = currentSubagent(
++      row,
++      new Set(online.filter((id) => snapshots.has(id))),
++      appAtomRegistry.get(environmentThreadShells.visibleThreadShellsAtom),
++    );
++    if (child) open(child);
++    else setError("This subagent is no longer active or connected.");
+   };
+   const prepare = async (project: EnvironmentProject, prompt: string, ticket?: Ticket) => {
+     const result = await draft(scopeProjectRef(project.environmentId, project.id), {
+@@ -125,7 +150,7 @@
+       <button
+         type="button"
+         onClick={() => {
+-          select("Inbox");
++          select("Subagents");
+           setError("");
+           setMachine("");
+           search("");
+@@ -166,6 +191,9 @@
+                 onClick={() => {
+                   select(name);
+                   setError("");
++                  search("");
++                  setMachine("");
++                  setFilter(null);
+                 }}
+               >
+                 <Icon className="size-4" />
+@@ -179,34 +207,161 @@
+             </p>
+           )}
+           <div key={tab} className="min-h-0 flex-1 overflow-y-auto p-5">
++            {visible && (tab === "Subagents" || tab === "Inbox") && (
++              <div className="mb-4 flex flex-wrap gap-2">
++                <input
++                  type="search"
++                  className="min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm"
++                  aria-label="Filter agents"
++                  placeholder={
++                    tab === "Subagents"
++                      ? "Find a subagent, parent, project or machine…"
++                      : "Find a project, model, branch or thread…"
++                  }
++                  value={query}
++                  onChange={(e) => search(e.target.value)}
++                />
++                <select
++                  className="min-w-0 max-w-full rounded-lg border bg-background px-3 py-2 text-sm"
++                  aria-label="Filter by machine"
++                  value={machine}
++                  onChange={(e) => setMachine(e.target.value)}
++                >
++                  <option value="">All machines</option>
++                  {machine && !connected.some((id) => id === machine) && (
++                    <option value={machine}>Disconnected</option>
++                  )}
++                  {connected.map((id) => (
++                    <option key={id} value={id}>
++                      {labels.get(id) ?? id}
++                    </option>
++                  ))}
++                </select>
++              </div>
++            )}
++            {visible && tab === "Subagents" && (
++              <div className="space-y-6">
++                {agents > 0 ? (
++                  <p className="text-sm text-muted-foreground">
++                    <span className="font-medium text-foreground">
++                      {agents} active {agents === 1 ? "subagent" : "subagents"}
++                    </span>
++                    {" · "}
++                    {families.length} parent {families.length === 1 ? "thread" : "threads"}
++                  </p>
++                ) : (
++                  <div className="mx-auto flex max-w-sm flex-col items-center gap-2 py-16 text-center">
++                    <WorkflowIcon className="mb-2 size-8 text-muted-foreground" />
++                    <h3 className="font-medium">
++                      {!connected.length
++                        ? "No machines connected"
++                        : query.trim() || machine
++                          ? "No matching subagents"
++                          : "No active subagents"}
++                    </h3>
++                    <p className="text-sm text-muted-foreground">
++                      {!connected.length
++                        ? "Connect a machine to see its live work."
++                        : query.trim() || machine
++                          ? "Try another search or include all machines."
++                          : "When a thread delegates work, its subagents appear here. Open the inbox to see your main threads and requests."}
++                    </p>
++                    {connected.length > 0 && (
++                      <button
++                        className="mt-2 rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted"
++                        onClick={() => {
++                          if (!query.trim() && !machine) select("Inbox");
++                          search("");
++                          setMachine("");
++                        }}
++                      >
++                        {query.trim() || machine
++                          ? "Clear filters"
++                          : count
++                            ? "Open inbox · " + count + " need attention"
++                            : "Open inbox"}
++                      </button>
++                    )}
++                  </div>
++                )}
++                {families.map(({ key, title, parent, data }) => (
++                  <section key={key}>
++                    <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
++                      <h3 className="max-w-full truncate text-sm font-semibold" title={title}>
++                        {title}
++                      </h3>
++                      {parent && (
++                        <span className="max-w-full truncate text-xs text-muted-foreground">
++                          {location(parent)}
++                        </span>
++                      )}
++                    </div>
++                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3">
++                      {data.map((row) => {
++                        const t = row.thread;
++                        const minutes = row.time
++                          ? Math.max(0, Math.floor((Date.parse(now) - row.time) / 60000))
++                          : null;
++                        return (
++                          <button
++                            key={row.key}
++                            type="button"
++                            onClick={() => openAgent(row)}
++                            className="group flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-card p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
++                          >
++                            <AgentCrab thread={t} width={54}>
++                              <WorkflowIcon className="size-6 shrink-0 text-muted-foreground" />
++                            </AgentCrab>
++                            <span className="min-w-0 flex-1 space-y-1">
++                              <span className="flex items-center gap-2 text-xs">
++                                <span
++                                  className={
++                                    row.bucket === "Needs you"
++                                      ? styles["Needs you"][1]
++                                      : row.reason === "Running"
++                                        ? styles.Review[1]
++                                        : styles.Working[1]
++                                  }
++                                >
++                                  {row.reason}
++                                </span>
++                                {minutes !== null && (
++                                  <span className="text-muted-foreground">
++                                    {minutes < 1
++                                      ? "<1m"
++                                      : minutes < 60
++                                        ? minutes + "m"
++                                        : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m"}
++                                  </span>
++                                )}
++                                <ArrowUpRightIcon className="ml-auto size-3.5 text-muted-foreground group-hover:text-foreground" />
++                              </span>
++                              <span
++                                className="line-clamp-2 break-words text-sm font-semibold"
++                                title={t.title}
++                              >
++                                {t.title.trim() || "Untitled subagent"}
++                              </span>
++                              <span
++                                className="block truncate text-xs text-muted-foreground"
++                                title={location(t)}
++                              >
++                                {location(t)}
++                              </span>
++                              <span className="block truncate text-xs text-muted-foreground">
++                                {[t.modelSelection.model, t.branch].filter(Boolean).join(" · ")}
++                              </span>
++                            </span>
++                          </button>
++                        );
++                      })}
++                    </div>
++                  </section>
++                ))}
++              </div>
++            )}
+             {visible && tab === "Inbox" && (
+               <div className="space-y-4">
+-                <div className="flex flex-wrap gap-2">
+-                  <input
+-                    type="search"
+-                    className="min-w-0 flex-1 rounded-lg border bg-background px-3 py-2 text-sm"
+-                    aria-label="Filter agents"
+-                    placeholder="Find a project, model, branch or thread…"
+-                    value={query}
+-                    onChange={(e) => search(e.target.value)}
+-                  />
+-                  <select
+-                    className="min-w-0 max-w-full rounded-lg border bg-background px-3 py-2 text-sm"
+-                    aria-label="Filter by machine"
+-                    value={machine}
+-                    onChange={(e) => setMachine(e.target.value)}
+-                  >
+-                    <option value="">All machines</option>
+-                    {machine && !connected.some((id) => id === machine) && (
+-                      <option value={machine}>Disconnected</option>
+-                    )}
+-                    {connected.map((id) => (
+-                      <option key={id} value={id}>
+-                        {labels.get(id) ?? id}
+-                      </option>
+-                    ))}
+-                  </select>
+-                </div>
+                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                   {sections.map(({ title, data }) => {
+                     const [Icon, tone] = styles[title];

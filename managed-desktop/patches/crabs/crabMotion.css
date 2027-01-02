@@ -1,0 +1,45 @@
+/* Keep list geometry and pointer targets fixed. Only active agents loop. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-crab-pose="dance"] {
+    animation: crab-scuttle 1.55s ease-in-out infinite;
+  }
+  [data-crab-pose="think"] {
+    animation: crab-ponder 2.8s ease-in-out infinite;
+  }
+  [data-crab-pose="relax"] {
+    animation: crab-exhale 620ms ease-out;
+  }
+}
+
+@keyframes crab-scuttle {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translate(-4%, -7%) rotate(-7deg);
+  }
+  75% {
+    transform: translate(4%, -7%) rotate(7deg);
+  }
+}
+@keyframes crab-ponder {
+  0%,
+  75%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(-4%) rotate(9deg);
+  }
+}
+@keyframes crab-exhale {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(4%) scale(1.03, 0.91);
+  }
+}

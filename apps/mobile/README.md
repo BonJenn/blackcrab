@@ -6,10 +6,26 @@ phone. The full remote iOS delivery scope is tracked in
 [the mobile parity plan](../../docs/mobile-ios-parity-plan.md).
 `../../docs/mobile-remote.md` contains architecture and historical notes.
 
-The app is functional in code: it performs a real pairing handshake, opens a
-live connection to the desktop (over LAN or relay), streams sessions and
-transcripts, and sends actions back. It has **not** yet been built into an
-installable app or run on a physical device — see "Known gaps" below.
+The app pairs with the desktop over LAN or relay, streams sessions and
+transcripts, and sends actions back. For native device testing and distribution,
+see the [iOS build guide](../../docs/native-ios-build.md).
+
+## Record a video for a message
+
+Tap **+ → Record Video** next to **Take Photo**. Allow camera and microphone
+access, then confirm the recording to attach it to the draft. In managed chats,
+tap the clip to preview it or use the remove button before sending. Taking a
+photo only needs camera access.
+
+Managed chats and question replies offer recording when the connected computer
+accepts files. You can record up to 60 seconds and attach up to 50 MB per clip,
+or less if the computer sets a smaller limit. Use **Photo Library** for an
+existing video. Review comments accept images only. Video arrives as a file,
+and the agent's ability to analyze it depends on the provider.
+
+For legacy pairings, recording is limited to 30 seconds and messages containing
+video are limited to 8 MB total. On Android, open **+ → Camera → Record Video**
+in legacy chats.
 
 ## Setup / local dev
 
@@ -22,8 +38,8 @@ npm run test --workspace @blackcrab/mobile     # vitest (crypto + transport)
 npm run start --workspace @blackcrab/mobile    # expo start
 ```
 
-`start`, `ios`, `android`, and `web` all proxy to Expo. SDK 54 / React Native
-0.81 / React 19.1.0.
+`start`, `ios`, `android`, and `web` all proxy to Expo. See the
+[mobile guide](AGENTS.md) for the current SDK and React Native versions.
 
 ## What works
 

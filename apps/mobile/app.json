@@ -16,7 +16,7 @@
         "NSBonjourServices": ["_bc-live._tcp"],
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "Blackcrab saves images you choose to your photo library.",
-        "NSMicrophoneUsageDescription": "Blackcrab records your dictation and can keep listening while you use other apps if you turn on background dictation.",
+        "NSMicrophoneUsageDescription": "Blackcrab uses the microphone for video sound and dictation. If you enable background dictation, recording can continue while you use other apps.",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
@@ -70,14 +70,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Blackcrab uses the camera to scan pairing QR codes from your computer and to take photos you attach to a message."
+          "cameraPermission": "Blackcrab uses the camera to scan pairing QR codes and to take photos or record videos for your messages."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Blackcrab uses your photo library to attach images you choose to a message.",
-          "cameraPermission": "Blackcrab uses the camera to scan pairing QR codes from your computer and to take photos you attach to a message."
+          "photosPermission": "Blackcrab uses your photo library to attach photos and videos you choose to a message.",
+          "cameraPermission": "Blackcrab uses the camera to scan pairing QR codes and to take photos or record videos for your messages."
         }
       ],
       "./plugins/with-ios-pod-floor.cjs",
@@ -113,7 +113,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Blackcrab records your dictation and can keep listening while you use other apps if you turn on background dictation.",
+          "microphonePermission": "Blackcrab uses the microphone for video sound and dictation. If you enable background dictation, recording can continue while you use other apps.",
           "recordAudioAndroid": true,
           "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false

@@ -22,10 +22,10 @@ import urllib.request
 
 NAME, UID = "blackcrab-desktop-qa", 1998
 QA_HOME = Path("/home") / NAME
-# The public 0.4.10 package and the service runtime it installs. The upgrade
+# The public 0.4.11 package and the service runtime it installs. The upgrade
 # check installs it first, opens it once, then installs the candidate over it.
-RELEASED = {"version": "0.4.10", "sha256": "9c88c4e967acdf63c78f408d2f903f2d280dc0c0bec1e2b662c61432f26c4ccf",
-            "manifest": "bbc70a27a400b2a1f486c029efed85ccdcb6b94107bc0b05f3efc722ee7775ef"}
+RELEASED = {"version": "0.4.11", "sha256": "605d0e8927e198394e75982c80ac4e183a8fc535c9fd03def82295cc3827b879",
+            "manifest": "242e1c817990e48d76062609b86a7f3f569ed78672d184df2714185306369dff"}
 
 
 def service_record(owner):

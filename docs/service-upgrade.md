@@ -59,14 +59,16 @@ Only the manifests listed in `PREDECESSORS` in
 | Windows x64 | 0.4.8 | `1bb1989c2fdd76930bb388165d7291a01c28ede515fa5769b5bdf87f95c6b12e` |
 | Linux x64 | 0.4.9 | `eea1df4077a0eb23ca45f324a2dd7c60ce22ac665c5fccbc357d31fce41711f1` |
 | Windows x64 | 0.4.9 | `d22542049fde75d7f40ca09ea5731286cbeb6abbf163e2d712601e1efd2afe62` |
-| Apple silicon | 0.4.10 | `7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d` |
+| Apple silicon | 0.4.10–0.4.11 | `7b64f483c5d159a20aa7f26fd8465fcf1d75d58b6159b46e2be4ecd365373e8d` |
 | Linux x64 | 0.4.10 | `bbc70a27a400b2a1f486c029efed85ccdcb6b94107bc0b05f3efc722ee7775ef` |
 | Windows x64 | 0.4.10 | `36cb4b8b6646c4ccdfa621ca17addcb249e39eefcb34f2a122fb4b9d343d20a4` |
+| Linux x64 | 0.4.11 | `242e1c817990e48d76062609b86a7f3f569ed78672d184df2714185306369dff` |
+| Windows x64 | 0.4.11 | `6838c09310abda2d420e7d51cd9ab261616d843f01e7400d69b7f48bc2835576` |
 
 The Linux and Windows installer runs record the embedded manifests for
-[0.4.7](https://github.com/BonJenn/blackcrab/actions/runs/44203043610), [0.4.8](https://github.com/BonJenn/blackcrab/actions/runs/44263610023), [0.4.9](https://github.com/BonJenn/blackcrab/actions/runs/44363422147), [0.4.10](https://github.com/BonJenn/blackcrab/actions/runs/45722666191).
+[0.4.7](https://github.com/BonJenn/blackcrab/actions/runs/44203043610), [0.4.8](https://github.com/BonJenn/blackcrab/actions/runs/44263610023), [0.4.9](https://github.com/BonJenn/blackcrab/actions/runs/44363422147), [0.4.10](https://github.com/BonJenn/blackcrab/actions/runs/45722666191), [0.4.11](https://github.com/BonJenn/blackcrab/actions/runs/53099378561).
 The Apple silicon values come from the verified release payloads.
-The installer upgrade checks now start from the published 0.4.10 packages.
+The installer upgrade checks now start from the published 0.4.11 packages.
 
 Service builds are not byte-reproducible: the same source gives a different
 manifest on every build. So every release has new digests, and the digests of
@@ -124,8 +126,9 @@ installed later in a folder not on the list needs a link in a listed folder
 
 Unit tests cover phase detection for every interruption point, the retire and
 publish transaction, refusal of an active session or unknown runtime, and the
-database copy. The Linux and Windows installed-acceptance jobs install the
-published 0.4.4 package, open it once, install the candidate over it, and check
-that the manifest changed while the generation, secret, environment id and
-database stayed, the old runtime was kept and the database was copied. There is
-no such automated check on a Mac.
+database copy. The Linux and Windows jobs first install and open the
+published 0.4.11 package, then install the candidate over it. They check
+that the service identity and data survive. When a runtime changes, the
+jobs also check for a retired runtime and a database backup. On Apple
+silicon, verify both fresh installation and upgrade with the signed Mac
+package before publication.

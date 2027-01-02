@@ -159,9 +159,27 @@ brand_files = [
 # Keep capture on the existing media path so draft ownership, limits, image
 # processing and upload behavior are identical for camera and library images.
 media_callback = '(source: "library" | "camera") => Promise<void>'
-draft_media_prop = ('readonly onPickDraftMedia: () => Promise<void>;', f'readonly onPickDraftMedia: {media_callback};', 1)
+draft_media_prop = ('readonly onPickDraftMedia: () => Promise<void>;', 'readonly onPickDraftMedia: (source: "library" | "camera" | "video") => Promise<void>;', 1)
 # Keep microphone and playback in the one application-wide audio arbiter.
 add('src/lib/audioSession.ts', [
+ ('export function isAudioSessionOwner(', '''// The native camera owns audio configuration. Reserve the shared microphone
+// so automatic read-aloud cannot start during a recording or steal dictation.
+export async function withVideoRecording<T>(record: () => Promise<T>): Promise<T> {
+  if (owner?.kind === "recording" && !owner.released) {
+    throw new Error("Finish recording audio before starting a video.");
+  }
+  const token = acquireAudioSession("recording");
+  try {
+    if (!(await activateAudioSession(token, true))) {
+      throw new Error("The microphone is busy. Try again.");
+    }
+    return await record();
+  } finally {
+    await releaseAudioSession(token).catch(() => {});
+  }
+}
+
+export function isAudioSessionOwner(''', 1),
  ('readonly kind: "playback" | "recording";', 'readonly kind: "playback" | "recording" | "speech";', 1),
  ('if (kind === "playback" && owner?.kind === "recording"', 'if (kind !== "recording" && owner?.kind === "recording"', 1),
  ('  nativePlayback = false,\n): Promise<boolean>', '  nativePlayback = false,\n  backgroundRecording = false,\n): Promise<boolean>', 1),
@@ -239,27 +257,32 @@ add('src/features/threads/ThreadDetailScreen.tsx', [
                         canStopThread={props.canStopThread}""", 1),
 ])
 add('src/features/threads/ComposerAttachmentButton.tsx', [
- ('  { id: "photos",', '  { id: "camera", title: "Take Photo", image: "camera" },\n  { id: "photos",', 1),
+ ('  { id: "photos",', '  { id: "camera", title: "Take Photo", image: "camera" },\n  { id: "video", title: "Record Video", image: "video" },\n  { id: "photos",', 1),
  ('readonly onPickMedia: () => Promise<void>;', f'readonly onPickMedia: {media_callback};', 1),
- ('  readonly supportsFiles: boolean;\n', '', 1),
+ ('  readonly supportsFiles: boolean;', '  readonly onRecordVideo?: (() => Promise<void>) | undefined;', 1),
  ('readonly onPickFiles: () => Promise<void>;', 'readonly onPickFiles?: (() => Promise<void>) | undefined;', 1),
- ('export function ComposerAttachmentButton', 'const IMAGE_MENU_ACTIONS = ATTACHMENT_MENU_ACTIONS.filter(action => action.id !== "files");\n\nexport function ComposerAttachmentButton', 1),
+ ('export function ComposerAttachmentButton', '''const FILE_MENU_ACTIONS = ATTACHMENT_MENU_ACTIONS.filter(action => action.id !== "video");
+const IMAGE_MENU_ACTIONS = FILE_MENU_ACTIONS.filter(action => action.id !== "files");
+
+export function ComposerAttachmentButton''', 1),
  ('      onPress={props.supportsFiles ? undefined : () => void props.onPickMedia()}\n', '', 1),
  ('if (props.disabled || !props.supportsFiles)', 'if (props.disabled)', 1),
- ('actions={ATTACHMENT_MENU_ACTIONS}', 'actions={props.onPickFiles ? ATTACHMENT_MENU_ACTIONS : IMAGE_MENU_ACTIONS}', 1),
+ ('actions={ATTACHMENT_MENU_ACTIONS}', 'actions={props.onRecordVideo ? ATTACHMENT_MENU_ACTIONS : props.onPickFiles ? FILE_MENU_ACTIONS : IMAGE_MENU_ACTIONS}', 1),
  ('if (nativeEvent.event === "photos") {\n          void props.onPickMedia();', '''if (nativeEvent.event === "camera") {
           void props.onPickMedia("camera");
+        } else if (nativeEvent.event === "video") {
+          void props.onRecordVideo?.();
         } else if (nativeEvent.event === "photos") {
           void props.onPickMedia("library");''', 1),
  ('void props.onPickFiles();', 'void props.onPickFiles?.();', 1),
 ])
 add('src/state/use-composer-attachment-actions.ts', [
- ('const onPickDraftMedia = async () =>', 'const onPickDraftMedia = async (source: "library" | "camera") =>', 1),
+ ('const onPickDraftMedia = async () =>', 'const onPickDraftMedia = async (source: "library" | "camera" | "video") =>', 1),
  ('const result = await pickComposerMedia({', 'const result = await pickComposerMedia({\n        source,', 1),
 ])
 add('src/features/threads/QuestionAttachments.tsx', [
- ('          supportsFiles\n', '', 1),
- ('kind: "media" | "files"', 'kind: "library" | "camera" | "files"', 1),
+ ('          supportsFiles', '          onRecordVideo={capabilities?.fileAttachments ? () => pick("video") : undefined}', 1),
+ ('kind: "media" | "files"', 'kind: "library" | "camera" | "video" | "files"', 1),
  ('await pickComposerMedia({', 'await pickComposerMedia({\n              source: kind,', 1),
  ('onPickMedia={() => pick("media")}', 'onPickMedia={pick}', 1),
 ])
@@ -276,7 +299,12 @@ add('src/features/review/ReviewCommentComposerSheet.tsx', [
 add('src/lib/composerImages.ts', [
  ('The photo library is unavailable right now.', 'The image picker is unavailable right now.', 2),
  ('pickComposerImages(input: { readonly existingCount: number }', 'pickComposerImages(input: { readonly existingCount: number; readonly source?: "library" | "camera" }', 1),
- ('pickComposerMedia(input: {', 'pickComposerMedia(input: {\n  readonly source?: "library" | "camera";', 1),
+ ('pickComposerMedia(input: {', 'pickComposerMedia(input: {\n  readonly source?: "library" | "camera" | "video";', 1),
+ ('  let imagePicker: Awaited', '''  if (input.source === "video" && !input.maxVideoBytes) {
+    return { attachments: [], error: "Video attachments are unavailable here." };
+  }
+
+  let imagePicker: Awaited''', 1),
  ('''    result = await imagePicker.launchImageLibraryAsync({
       mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
       allowsMultipleSelection: true,
@@ -285,7 +313,12 @@ add('src/lib/composerImages.ts', [
       base64: false,
       quality: 1,
       shouldDownloadFromNetwork: true,
-    });''', '''    if (input.source === "camera") {
+    });''', '''    if (input.source === "video") {
+      const { captureVideo } = await import("./captureVideo");
+      const clip = await captureVideo(imagePicker, 60);
+      if (!clip) return { attachments: [], error: null };
+      result = { canceled: false, assets: [clip] };
+    } else if (input.source === "camera") {
       const permission = await imagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         return { attachments: [], error: "Allow camera access for Blackcrab in Settings to take a photo." };
@@ -354,7 +387,9 @@ account_recovery = {
   const lockedProviderInstanceId = props.canSwitchProvider""", 1),
   ('          <ComposerDictationError', '          {voiceTurn.control}\n          <ComposerDictationError', 1),
   draft_media_prop,
-  ('                supportsFiles={props.serverConfig !== null}\n', '', 1),
+  ('                supportsFiles={props.serverConfig !== null}', '''                onRecordVideo={props.serverConfig?.environment.capabilities.fileAttachments
+                  ? () => props.onPickDraftMedia("video")
+                  : undefined}''', 1),
   ('onPickFiles={props.onPickDraftFiles}', 'onPickFiles={props.serverConfig !== null ? props.onPickDraftFiles : undefined}', 1),
  ],
  'src/features/connection/ConnectionsNewRouteScreen.tsx': [
@@ -562,6 +597,7 @@ export function activateFullNativeUI(verifyExclusiveOwnership:()=>void|Promise<v
 '''
 (root/'adapters/OwnedActivation.ts').write_text(entry)
 additions=[{'path':'src/connection/owned-catalog-state.ts','template':'catalog-state.ts','sha256':sha((root/'catalog-state.ts').read_bytes())}]
+additions.append({'path':'src/lib/captureVideo.ts','template':'adapters/captureVideo.ts','sha256':sha((root/'adapters/captureVideo.ts').read_bytes())})
 additions.append({'path':'src/features/cloud/AccountConnectionStatus.tsx','template':'adapters/AccountConnectionStatus.tsx','sha256':sha((root/'adapters/AccountConnectionStatus.tsx').read_bytes())})
 additions.append({'path':'src/features/layout/workspace/navigationHaptics.ts','template':'adapters/navigationHaptics.ts','sha256':sha((root/'adapters/navigationHaptics.ts').read_bytes())})
 additions.append({'path':'src/features/agent-awareness/liveActivityProgress.ts','template':'adapters/liveActivityProgress.ts','sha256':sha((root/'adapters/liveActivityProgress.ts').read_bytes())})

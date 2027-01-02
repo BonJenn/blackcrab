@@ -31,7 +31,8 @@ import type { MobileQueueClient } from "../queue/client";
 import type { MobileDraftClient } from "../drafts/client";
 import { useDraft } from "../drafts/useDraft";
 
-import { pickFile, pickPhoto, takePhoto } from "../attachments";
+import { pickFile, pickPhoto, recordVideo, takePhoto, videoMessageTooLarge } from "../attachments";
+import { beginForegroundHandoff } from "../../.generated/native-ui/apps/mobile/src/lib/foreground-handoff";
 import { Markdown } from "../components/Markdown";
 import { firstUnreadIndex, latestEntryId } from "../transcriptDivider";
 import { screenStyles } from "./styles";
@@ -274,6 +275,10 @@ export function TranscriptScreen({
       return;
     }
     if (!onSend || sessionState==="running" || queue.busy || queue.pending || (queue.queue?.items.length ?? 0)>0) return;
+    if (videoMessageTooLarge(body, atts)) {
+      Alert.alert("Video message too large", "Keep legacy video messages under 8 MB. Remove a file or record a shorter clip.");
+      return;
+    }
     const original = draft, revision = savedDraft.revision;
     if (!onSend(body, atts)) { Alert.alert("Not sent", "The files were not handed to the host connection. Your text and files are retained."); return; }
     optimisticSeq.current += 1;
@@ -314,24 +319,38 @@ export function TranscriptScreen({
 
   async function runPicker(fn: () => Promise<RemoteAttachment | null>) {
     setAttaching(true);
+    const endHandoff = beginForegroundHandoff();
     try {
       const att = await fn();
       if (att) setPendingAttachments((prev) => [...prev, att]);
     } catch (e) {
       Alert.alert("Couldn't attach", e instanceof Error ? e.message : String(e));
     } finally {
+      endHandoff();
       setAttaching(false);
     }
   }
 
   function openAttachMenu() {
     if (attaching) return;
-    Alert.alert("Add to message", undefined, [
-      { text: "Photo Library", onPress: () => runPicker(pickPhoto) },
+    const camera = [
       { text: "Take Photo", onPress: () => runPicker(takePhoto) },
+      { text: "Record Video", onPress: () => runPicker(recordVideo) },
+    ];
+    const cancel = { text: "Cancel", style: "cancel" } as const;
+    const sources = [
+      { text: "Photo Library", onPress: () => runPicker(pickPhoto) },
       { text: "File", onPress: () => runPicker(pickFile) },
-      { text: "Cancel", style: "cancel" },
-    ]);
+    ];
+    // Android Alert only shows three actions. Keep every source reachable.
+    if (Platform.OS === "android") {
+      Alert.alert("Add to message", undefined, [
+        { text: "Camera", onPress: () => Alert.alert("Camera", undefined, [...camera, cancel]) },
+        ...sources,
+      ], { cancelable: true });
+      return;
+    }
+    Alert.alert("Add to message", undefined, [...camera, ...sources, cancel]);
   }
 
   function removeAttachment(index: number) {

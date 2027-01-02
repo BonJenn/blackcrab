@@ -16,7 +16,7 @@
         "NSBonjourServices": ["_bc-live._tcp"],
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "Blackcrab saves images you choose to your photo library.",
-        "NSMicrophoneUsageDescription": "Blackcrab uses your microphone for voice input.",
+        "NSMicrophoneUsageDescription": "Blackcrab records your dictation and can keep listening while you use other apps if you turn on background dictation.",
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
@@ -113,7 +113,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Blackcrab uses your microphone for voice input.",
+          "microphonePermission": "Blackcrab records your dictation and can keep listening while you use other apps if you turn on background dictation.",
           "recordAudioAndroid": true,
           "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false

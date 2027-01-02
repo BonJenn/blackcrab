@@ -1,0 +1,28 @@
+--- a/apps/web/src/components/chat/ChatComposer.tsx
++++ b/apps/web/src/components/chat/ChatComposer.tsx
+@@ -1,3 +1,4 @@
++import { VoiceSetupButton, ReplyControls } from "../voice/ReplyVoice";
+ import { VoiceInputSetup } from "./VoiceInputSetup";
+ import { useComposerTypingGuard } from "./useComposerTypingGuard";
+ import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
+@@ -3687,6 +3688,9 @@
+                       ? { onCompactContext: compactThreadContextStable }
+                       : {})}
+                   >
++                    {activeThreadId && !backgroundThread && !draftId && !voiceInputActive ? (
++                      <ReplyControls thread={routeThreadRef} />
++                    ) : null}
+                     {speechInput.available ? (
+                       <>
+                         <ComposerSpeechRecordingPill
+@@ -3710,7 +3714,9 @@
+                           onCancel={() => speechInput.cancel()}
+                         />
+                       </>
+-                    ) : null}
++                    ) : (
++                      <VoiceSetupButton />
++                    )}
+                     <VoiceInputSetup
+                       environmentId={speechInput.transcriptionEnvironmentId}
+                       open={speechInput.setup.open}

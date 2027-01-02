@@ -1,0 +1,28 @@
+--- a/apps/web/src/components/settings/VoiceSettingsPanel.tsx
++++ b/apps/web/src/components/settings/VoiceSettingsPanel.tsx
+@@ -1,3 +1,4 @@
++import { isMacPlatform } from "../../lib/utils";
+ import {
+   cancelEnvironmentSpeechModelDownload,
+   downloadEnvironmentSpeechModel,
+@@ -1064,6 +1065,20 @@
+         "speech-correction-word": cleanupEnabled ? undefined : "speech-post-processing",
+       }}
+     >
++      <SettingsSection id="voice-conversation" title="Spoken replies">
++        <p className="text-sm text-muted-foreground">
++          Select the speaker beside a reply to hear it in a local system voice. In an open
++          conversation, use the speaker beside the microphone to read new replies automatically.
++          Switching threads turns this off. Starting dictation stops playback.
++        </p>
++        {isMacPlatform(navigator.platform) && window.desktopBridge ? (
++          <p className="text-sm text-muted-foreground">
++            For voice guidance on a window, choose <strong>Open Blackcrab Live</strong> from the
++            waveform in the Mac menu bar. Turn on Hands-free and Read aloud for spoken directions
++            and answers. Screen sharing starts only when you choose a window and start Live.
++          </p>
++        ) : null}
++      </SettingsSection>
+       <SettingsSection id="voice-input" title="Input">
+         <SettingsRow
+           {...searchableSetting("voice-microphone")}

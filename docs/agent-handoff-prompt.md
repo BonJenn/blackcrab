@@ -1,3 +1,15 @@
+Continue in /private/tmp/bc-voice-jan01 on feature/blackcrab-voice
+(implementation c1c9d69, parent feature/active-subagents 51e725b).
+Read the latest checkpoint in docs/agent-handoff.md. Check both PRs and
+integrate the parent first. Verify stage again before merging voice.
+Desktop 0.4.11 and iOS 1.1.1 (10) were already delivered separately.
+No local build is running. See docs/voice.md for the physical acceptance
+checks. The finish line for delivery includes the verified normal Mac install
+and TestFlight availability. Do not publish a new release or change the
+existing manual App Store submission as part of feature development.
+
+Earlier checkpoints follow.
+
 Continue desktop 0.4.11 in /private/tmp/blackcrab-0411-service on
 fix/macos-service-stop-0411 (implementation 85c57d3). Read the top checkpoint
 in docs/agent-handoff.md first. PRs #377 through #382 merged. Draft 506078302

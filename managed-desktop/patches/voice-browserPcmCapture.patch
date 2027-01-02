@@ -1,0 +1,49 @@
+--- a/apps/web/src/speech/browserPcmCapture.ts
++++ b/apps/web/src/speech/browserPcmCapture.ts
+@@ -1,3 +1,4 @@
++import { beginVoiceCapture } from "../components/voice/spokenReplies";
+ import type {
+   PreparedVoiceTranscription,
+   VoiceRecorder,
+@@ -31,6 +32,7 @@
+     | { readonly resolve: () => void; readonly reject: (error: Error) => void }
+     | undefined;
+
++  let releaseSpeech: (() => void) | undefined;
+   const cleanupCapture = () => {
+     if (durationTimer) clearTimeout(durationTimer);
+     durationTimer = undefined;
+@@ -39,6 +41,8 @@
+     worklet = undefined;
+     stream?.getTracks().forEach((track) => track.stop());
+     stream = undefined;
++    releaseSpeech?.();
++    releaseSpeech = undefined;
+     void audioContext?.close();
+     audioContext = undefined;
+     stopped?.resolve();
+@@ -60,6 +64,7 @@
+       recordingUri = null;
+       chunks = [];
+       const microphoneId = input.getMicrophoneId();
++      const release = beginVoiceCapture();
+       const captured = await new Promise<MediaStream>((resolve, reject) => {
+         const onAbort = () => reject(captureSignal.reason);
+         const permission = navigator.mediaDevices.getUserMedia({
+@@ -77,11 +82,16 @@
+             reject(error);
+           },
+         );
++      }).catch((error: unknown) => {
++        release();
++        throw error;
+       });
+       if (captureSignal.aborted) {
++        release();
+         captured.getTracks().forEach((track) => track.stop());
+         captureSignal.throwIfAborted();
+       }
++      releaseSpeech = release;
+       stream = captured;
+       try {
+         const context = new AudioContext();
